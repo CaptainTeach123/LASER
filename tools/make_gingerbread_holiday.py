@@ -282,8 +282,7 @@ def sheet_map(title, placed):
     eng = "".join(K.path(e, True, lambda q, dx=dx, dy=dy: (q[0] + dx, dy - q[1])) for p, dx, dy in placed for e in p.engr)
     svg = re.sub(r'r="5.5" fill="#24282c"/><text x="([\d.-]+)" y="([\d.-]+)" font-size="7.5"',
                  lambda m: f'r="3.4" fill="#24282c"/><text x="{m[1]}" y="{float(m[2]) - 1:.1f}" font-size="4.6"', svg)
-    marks = svg.index("<circle")
-    return svg[:marks] + f'<path d="{eng}" fill="#4a2a10"/>' + svg[marks:]
+    return svg[:-len("</svg>")] + f'<path d="{eng}" fill="#4a2a10"/></svg>'
 
 
 def main():
