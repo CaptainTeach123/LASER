@@ -103,4 +103,5 @@ Map data (c) OpenStreetMap contributors, ODbL.
 
 ## Modular gingerbread village
 
-Concept render and kit description in `gingerbread/` (no cut files yet).
+Cut files for a modular, interlocking gingerbread house kit are in `gingerbread/kit/` (19 sheets, 300 x 300 mm,
+3 mm plywood). See `gingerbread/README.md` for the parts, recipes and cutting steps.

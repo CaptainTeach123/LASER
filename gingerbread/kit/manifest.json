@@ -1,0 +1,289 @@
+{
+ "thickness_mm": 3.0,
+ "fit_mm": 0.1,
+ "sheet_mm": 300.0,
+ "sheets": [
+  {
+   "file": "00_fit_test.svg",
+   "title": "Fit test (cut this first)",
+   "parts": [
+    "Fit test: tab",
+    "Fit test: slots (2.6 to 3.2 mm, left to right)"
+   ]
+  },
+  {
+   "file": "01_walls_120.svg",
+   "title": "Walls, 120 mm wide",
+   "parts": [
+    "Wall 120: centre door + 2 windows",
+    "Wall 120: door + window (classic front)",
+    "Wall 120: door + wide window (bay front)",
+    "Wall 120: two windows (side)",
+    "Wall 120: one window (side)",
+    "Wall 120: plain (rear)"
+   ]
+  },
+  {
+   "file": "02_walls_160.svg",
+   "title": "Walls, 160 mm wide",
+   "parts": [
+    "Wall 160: centre door + 2 windows",
+    "Wall 160: wide window + 2 windows",
+    "Wall 160: plain (rear)",
+    "Base-plate key",
+    "Base-plate key",
+    "Base-plate key",
+    "Base-plate key",
+    "Base-plate key",
+    "Base-plate key",
+    "Base-plate key",
+    "Base-plate key",
+    "Base-plate key",
+    "Base-plate key",
+    "Base-plate key",
+    "Base-plate key",
+    "Base-plate key",
+    "Base-plate key",
+    "Base-plate key",
+    "Base-plate key"
+   ]
+  },
+  {
+   "file": "03_walls_80.svg",
+   "title": "Walls, 80 mm wide",
+   "parts": [
+    "Wall 80: door",
+    "Wall 80: window",
+    "Wall 80: wide window",
+    "Wall 80: plain",
+    "Wall 80: window",
+    "Wall 80: plain",
+    "Wall 80: door",
+    "Wall 80: window",
+    "Wall 80: plain"
+   ]
+  },
+  {
+   "file": "04_plates_120x120.svg",
+   "title": "Plates for a 120 x 120 house",
+   "parts": [
+    "Base plate for 120x120 house",
+    "Ceiling plate 120x120",
+    "Ceiling plate 120x120",
+    "Porch base plate"
+   ]
+  },
+  {
+   "file": "05_plates_160x120.svg",
+   "title": "Plates for a 160 x 120 house",
+   "parts": [
+    "Base plate for 160x120 house",
+    "Ceiling plate 160x120"
+   ]
+  },
+  {
+   "file": "06_plates_small.svg",
+   "title": "Plates for 80 x 80 and 80 x 120 houses",
+   "parts": [
+    "Base plate for 80x120 house",
+    "Ceiling plate 80x120",
+    "Base plate for 80x80 house",
+    "Ceiling plate 80x80"
+   ]
+  },
+  {
+   "file": "06_plates_small_b.svg",
+   "title": "Plates for 80 x 80 and 80 x 120 houses",
+   "parts": [
+    "Ceiling plate 80x120",
+    "Ceiling plate 80x80"
+   ]
+  },
+  {
+   "file": "07_roof_gable_120x120.svg",
+   "title": "Gable roof: 120 span, 120 long",
+   "parts": [
+    "Gable roof panel 120 span x 120 long",
+    "Gable roof panel 120 span x 120 long",
+    "Gable end, span 120",
+    "Gable end, span 120"
+   ]
+  },
+  {
+   "file": "08_roof_gable_120x160.svg",
+   "title": "Gable roof: 120 span, 160 long",
+   "parts": [
+    "Gable roof panel 120 span x 160 long",
+    "Gable roof panel 120 span x 160 long",
+    "Gable end, span 120",
+    "Gable end, span 120"
+   ]
+  },
+  {
+   "file": "09_roof_gable_80.svg",
+   "title": "Gable roofs: 80 span, 80 or 120 long",
+   "parts": [
+    "Gable roof panel 80 span x 120 long",
+    "Gable roof panel 80 span x 120 long",
+    "Gable roof panel 80 span x 80 long",
+    "Gable roof panel 80 span x 80 long",
+    "Gable end, span 80",
+    "Gable end, span 80",
+    "Gable end, span 80",
+    "Gable end, span 80"
+   ]
+  },
+  {
+   "file": "10_roof_cross_gable.svg",
+   "title": "Cross-gable add-on (swap for one plain 160 panel)",
+   "parts": [
+    "Gable roof panel 120 span x 160 long, cross-gable notch",
+    "Cross-gable front 80",
+    "Cross-gable roof panel 80, right",
+    "Cross-gable roof panel 80, left",
+    "Chimney front/back (sits on the ridge)",
+    "Chimney front/back (sits on the ridge)",
+    "Chimney side",
+    "Chimney side",
+    "Gable roof panel 120 span x 120 long, cross-gable notch"
+   ]
+  },
+  {
+   "file": "11_roof_dormers.svg",
+   "title": "Dormer add-ons (swap for plain panels)",
+   "parts": [
+    "Gable roof panel 120 span x 160 long, dormer cut-out",
+    "Gable roof panel 120 span x 120 long, dormer cut-out",
+    "Dormer front",
+    "Dormer cheek, left",
+    "Dormer cheek, right",
+    "Dormer roof panel, right",
+    "Dormer roof panel, left",
+    "Dormer front, arched window",
+    "Dormer cheek, left",
+    "Dormer cheek, right",
+    "Dormer roof panel, right",
+    "Dormer roof panel, left"
+   ]
+  },
+  {
+   "file": "12_roof_hip_120.svg",
+   "title": "Hip (pyramid) roof for 120 x 120",
+   "parts": [
+    "Hip roof panel 120",
+    "Hip roof panel 120",
+    "Hip roof panel 120",
+    "Hip roof panel 120",
+    "Hip roof truss 120 A (slot at top)",
+    "Hip roof truss 120 B (slot at bottom)"
+   ]
+  },
+  {
+   "file": "13_roof_gambrel_120.svg",
+   "title": "Gambrel (Dutch) roof for 120 x 120",
+   "parts": [
+    "Gambrel lower roof panel 120 x 120",
+    "Gambrel lower roof panel 120 x 120",
+    "Gambrel upper roof panel 120 x 120",
+    "Gambrel upper roof panel 120 x 120",
+    "Gambrel end, span 120",
+    "Gambrel end, span 120"
+   ]
+  },
+  {
+   "file": "14_roof_shed_120.svg",
+   "title": "Shed (single-slope) roof for 120 x 120",
+   "parts": [
+    "Shed roof panel 120 x 120",
+    "Shed roof end 120, front",
+    "Shed roof end 120, rear",
+    "Shed roof high wall 120"
+   ]
+  },
+  {
+   "file": "15_porches.svg",
+   "title": "Porch modules",
+   "parts": [
+    "Porch front, extended",
+    "Porch roof, extended",
+    "Porch front, entry",
+    "Porch roof, entry",
+    "Porch side, left",
+    "Porch side, right",
+    "Porch side, left",
+    "Porch side, right",
+    "Porch base plate"
+   ]
+  },
+  {
+   "file": "16_windows_doors.svg",
+   "title": "Window and door inserts",
+   "parts": [
+    "Window, double-hung",
+    "Window, double-hung",
+    "Window, colonial multi-pane",
+    "Window, colonial multi-pane",
+    "Window, arched",
+    "Window, arched",
+    "Window, shuttered",
+    "Window, shuttered",
+    "Window, double-hung",
+    "Window, colonial multi-pane",
+    "Window, arched",
+    "Window, shuttered",
+    "Wide window, bay style",
+    "Wide window, picture",
+    "Wide window, bay style",
+    "Wide window, picture",
+    "Door, classic panelled",
+    "Door, colonial 6-panel",
+    "Door, glass and transom",
+    "Door, arched",
+    "Door, 1940s screen",
+    "Door, double"
+   ]
+  },
+  {
+   "file": "17_trim_scenery.svg",
+   "title": "Trim, steps, keys and scenery",
+   "parts": [
+    "Gable trim (bargeboard) for span 120",
+    "Gable trim (bargeboard) for span 120",
+    "Gable trim (bargeboard) for span 80",
+    "Gable trim (bargeboard) for span 80",
+    "Icicle eave trim 140",
+    "Icicle eave trim 140",
+    "Icicle eave trim 180",
+    "Icicle eave trim 180",
+    "Picket fence",
+    "Picket fence",
+    "Picket fence",
+    "Fence foot",
+    "Fence foot",
+    "Fence foot",
+    "Fence foot",
+    "Fence foot",
+    "Fence foot",
+    "Tree half A",
+    "Tree half B",
+    "Tree half A",
+    "Tree half B",
+    "Step, straight, layer 1",
+    "Step, straight, layer 2",
+    "Step, wide, layer 1",
+    "Step, wide, layer 2",
+    "Step, corner, layer 1",
+    "Step, corner, layer 2",
+    "Wreath",
+    "Wreath",
+    "Wreath",
+    "Wreath",
+    "Wreath",
+    "Wreath",
+    "Base-plate key",
+    "Base-plate key",
+    "Base-plate key"
+   ]
+  }
+ ]
+}
