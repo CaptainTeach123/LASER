@@ -48,6 +48,20 @@ home, all passing). I have not cut these on a machine, so cut `00_fit_test.svg` 
 | `16_windows_doors` | 12 windows in four styles, 4 wide windows, 6 doors |
 | `17_trim_scenery` | Gable trim, icicle eaves, picket fence with feet, two slot-together trees, steps, wreaths, keys |
 
+## Holiday details
+
+Three more sheets, made by `tools/make_gingerbread_holiday.py` ([labelled parts](previews/kit_holiday.png)):
+
+| File | Contents |
+| --- | --- |
+| `18_holiday_scenery` | Stand-up pieces: town sign, 2 snowmen, 2 street lamps, 6 Christmas trees (three sizes), garden arch, 4 gingerbread people, presents, 4 candy canes, 4 picket fences, 3 snowdrifts |
+| `19_holiday_trim` | Glue-on: garland swags (60, 120, 140 mm), snow caps for eaves and ridges, door and window wreaths with bows, snowflakes, stars, bows, candy-stripe porch post covers, window boxes, name plaques |
+| `20_yard_plates` | Two 160 x 80 yards, an 80 x 80 yard, a 160 x 40 strip, 10 keys |
+
+Every stand-up piece has a 10 mm tab that plugs into any slot in a yard plate; the fences fill the front row.
+Yard plates key onto the house and porch base plates. Faces, buttons and lettering are engraved; garlands, scarves and
+stripes are scored. The sign reads "Welcome to Bedford Falls"; edit the text in `sign()` and `plaque()` for your own.
+
 ## Recipes
 
 A house needs: one base plate; per storey four walls (two of the width, two of the depth) and one ceiling plate; one roof.

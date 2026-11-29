@@ -18,5 +18,11 @@ const dir = path.join(__dirname, '..', 'gingerbread', 'previews');
     await shot(`<div id="w" style="display:flex;flex-wrap:wrap;gap:8px;width:1640px;padding:8px;align-items:flex-start">${cells}</div>`,
       '#w', `kit_sheets_${i / 10 + 1}.png`);
   }
+  const hol = path.join(dir, 'holiday_maps.json');
+  if (fs.existsSync(hol)) {
+    const cells = JSON.parse(fs.readFileSync(hol, 'utf8')).map(m => `<div style="width:540px">${m}</div>`).join('');
+    await shot(`<div id="w" style="display:flex;flex-wrap:wrap;gap:8px;width:1640px;padding:8px;align-items:flex-start">${cells}</div>`,
+      '#w', 'kit_holiday.png');
+  }
   await b.close();
 })();
