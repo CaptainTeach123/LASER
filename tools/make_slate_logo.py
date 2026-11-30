@@ -2,7 +2,7 @@
 """Rebuild a flat logo from a slate-coaster rendering as clean vector + raster engrave files.
 
     pip install potracer scipy pillow numpy
-    python3 tools/make_slate_logo.py gcfd | gcpd | <name> <image> <x0 y0 x1 y1>
+    python3 tools/make_slate_logo.py gcfd | gcpd | gccourt | <name> <image> <x0 y0 x1 y1>
 
 The slate texture is removed: the picture is reduced to "fully lasered" areas and a lighter
 "half tone" for the dark-grey fills enclosed by the artwork.  Outputs in coasters/<name>/:
@@ -24,6 +24,8 @@ PRESETS = {
                  clear=[(0, 0, 1, 0.09), (0, 0, 0.055, 0.18)], solid=[(0.04, 0.12, 0.31, 0.46), (0.69, 0.12, 0.97, 0.46)]),
     "gcpd": dict(src="assets/gcpd_render.webp", box=(80, 85, 1160, 1165), blur=0.8, speck=10, hole=3,
                  circle=(0.5, 0.5, 0.478), half=False),
+    "gccourt": dict(src="assets/gccourt_render.webp", box=(82, 75, 1162, 1155), blur=0.8, speck=10, hole=3,
+                    circle=(0.5, 0.5, 0.478), half=False),
 }
 name = sys.argv[1] if len(sys.argv) > 1 else "gcfd"
 P = PRESETS.get(name, {})

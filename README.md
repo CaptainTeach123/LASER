@@ -142,6 +142,13 @@ same as a bitmap. The feather lines are 0.2 to 0.3 mm wide, so engrave at 120 li
 slate; do not invert it. The seal is the police department's emblem: fine for gifts to the department, but ask before
 selling items with it. Regenerate with `python3 tools/make_slate_logo.py gcpd` (takes about a minute).
 
+## Garden City Municipal Court slate coaster
+
+In `coasters/gccourt/`, from `assets/gccourt_render.webp` (preview: `previews/gccourt_slate_coaster.png`): the same
+kind of files as the police coaster (`gccourt_engrave.svg`, one black engrave layer, and `gccourt_engrave.png`), with
+the same notes on fine lines, not inverting, and asking before selling. The two side banners fade to grey in the
+rendering; only their bright ends are kept. Regenerate with `python3 tools/make_slate_logo.py gccourt`.
+
 ## Modular gingerbread village
 
 Cut files for a modular, interlocking gingerbread house kit are in `gingerbread/kit/` (19 sheets, 300 x 300 mm,
