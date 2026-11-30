@@ -101,6 +101,25 @@ Size, map centre, zoom, line widths and text are parameters in `tools/make_coast
 
 Map data (c) OpenStreetMap contributors, ODbL.
 
+## Garden City Regional Airport slate coaster
+
+In `coasters/gck/`, a 100 x 100 mm raster engrave made from `assets/gck_airport_render.webp`
+(preview: `previews/gck_slate_coaster.png`, greyscale on the left, dithered on the right).
+
+| File | What it is |
+| --- | --- |
+| `gck_engrave.png` | Greyscale image, 1200 px (about 305 dpi). Use this one; let xTool Studio do the dithering. |
+| `gck_dither.png` | Already dithered to black and white at 100 lines/cm (1000 px). Only use it at exactly 100 x 100 mm and 100 lines/cm. |
+| `gck_engrave.svg` | The greyscale image wrapped at 100 x 100 mm, if Studio will not take the PNG size. |
+
+The file is a negative: the laser turns slate light, and Studio burns dark pixels, so the light parts of the picture are
+dark in the file. Do not invert it in Studio. Import, set the size to 100 x 100 mm, choose Engrave with a bitmap mode
+(Grayscale or Jarvis/Floyd dithering), pick the slate material preset and test on the back of a coaster first.
+Slate needs little power; too much makes the marks go brown and glassy.
+
+Regenerate, or convert another rendering: `python3 tools/make_slate_engraving.py [image] [name] [x0 y0 x1 y1]`
+(the four numbers crop the artwork out of the picture).
+
 ## Modular gingerbread village
 
 Cut files for a modular, interlocking gingerbread house kit are in `gingerbread/kit/` (19 sheets, 300 x 300 mm,
