@@ -2,7 +2,7 @@
 """Rebuild a flat logo from a slate-coaster rendering as clean vector + raster engrave files.
 
     pip install potracer scipy pillow numpy
-    python3 tools/make_slate_logo.py gcfd | gcpd | gccourt | <name> <image> <x0 y0 x1 y1>
+    python3 tools/make_slate_logo.py gcfd | gcpd | gccourt | gcnds | <name> <image> <x0 y0 x1 y1>
 
 The slate texture is removed: the picture is reduced to "fully lasered" areas and a lighter
 "half tone" for the dark-grey fills enclosed by the artwork.  Outputs in coasters/<name>/:
@@ -26,6 +26,8 @@ PRESETS = {
                  circle=(0.5, 0.5, 0.478), half=False),
     "gccourt": dict(src="assets/gccourt_render.webp", box=(82, 75, 1162, 1155), blur=0.8, speck=10, hole=3,
                     circle=(0.5, 0.5, 0.478), half=False),
+    "gcnds": dict(src="assets/gcnds_render.webp", box=(55, 55, 1183, 1183), blur=0.6, speck=6, hole=2, full=96,
+                  circle=(0.5, 0.5, 0.497), half=False),
 }
 name = sys.argv[1] if len(sys.argv) > 1 else "gcfd"
 P = PRESETS.get(name, {})
@@ -37,7 +39,7 @@ FULL, FILL = 102, 43          # brightness above FULL = lasered; enclosed areas 
 g = Image.open(src).convert("L").crop(box)
 big = g.resize((g.width * UP, g.height * UP), Image.BICUBIC)
 a = ndimage.gaussian_filter(np.asarray(big, float), P.get('blur', 1.2) * UP)
-full = a > FULL
+full = a > P.get('full', FULL)
 if P.get('blur', 1.2) > 1:
     full = ndimage.binary_opening(full, iterations=UP // 2)
 
@@ -55,8 +57,8 @@ for x0, y0, x1, y1 in P.get("clear", []):             # highlights on the slate'
     full[int(y0 * H_):int(y1 * H_), int(x0 * W_):int(x1 * W_)] = False
 if "circle" in P:
     yy, xx = np.ogrid[:H_, :W_]
-    cx, cy, r = P["circle"]
-    full &= (xx - cx * W_) ** 2 + (yy - cy * H_) ** 2 < (r * W_) ** 2
+    cx, cy, rx, ry = (list(P["circle"]) + [P["circle"][2]])[:4]          # (cx, cy, r) or (cx, cy, rx, ry)
+    full &= ((xx - cx * W_) / (rx * W_)) ** 2 + ((yy - cy * H_) / (ry * W_)) ** 2 < 1
 for x0, y0, x1, y1 in P.get("solid", []):             # mottled shading: fill the holes so these areas burn evenly
     sl = (slice(int(y0 * H_), int(y1 * H_)), slice(int(x0 * W_), int(x1 * W_)))
     full[sl] = ~drop_small(~full[sl], 1500 * UP * UP)

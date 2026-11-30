@@ -149,6 +149,14 @@ kind of files as the police coaster (`gccourt_engrave.svg`, one black engrave la
 the same notes on fine lines, not inverting, and asking before selling. The two side banners fade to grey in the
 rendering; only their bright ends are kept. Regenerate with `python3 tools/make_slate_logo.py gccourt`.
 
+## Garden City Neighborhood & Development Services slate coaster
+
+In `coasters/gcnds/`, from `assets/gcnds_render.webp` (preview: `previews/gcnds_slate_coaster.png`):
+`gcnds_engrave.svg` (one black engrave layer, 100 x 100 mm, seal 91 mm across) and `gcnds_engrave.png`.
+The street lines are about 0.15 to 0.2 mm wide: engrave at 140 lines/cm or finer and test first. The grey block
+shading of the rendering is dropped, leaving streets, river and lettering. The map is the rendering's drawing, not
+survey data. Regenerate with `python3 tools/make_slate_logo.py gcnds` (about four minutes).
+
 ## Modular gingerbread village
 
 Cut files for a modular, interlocking gingerbread house kit are in `gingerbread/kit/` (19 sheets, 300 x 300 mm,
