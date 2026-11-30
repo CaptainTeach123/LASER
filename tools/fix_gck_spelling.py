@@ -13,7 +13,7 @@ K = 8                                         # work at 8x and scale down for sm
 d = ImageDraw.Draw(im)
 d.rectangle((X0, Y0, X1 - 1, Y1 - 1), fill=14)
 d.rectangle((877, Y1, X1 - 1, 752), fill=14)  # the rest of the old last letter, either side of the bollard
-d.rectangle((X0, Y1, 866, 741), fill=14)
+d.rectangle((X0, Y1, X1 - 1, 739), fill=14)
 
 font = ImageFont.truetype("/usr/share/fonts/opentype/inter/Inter-SemiBold.otf", 200)
 word, length, cap = "DEPARTURES", (Y1 - Y0 - 9) * K, 14.5 * K
