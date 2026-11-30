@@ -132,7 +132,15 @@ In `coasters/gcfd/`, rebuilt as clean artwork from `assets/gcfd_render.webp` (pr
 
 As with the airport file, this is a negative for slate; do not invert it. The badge is the fire department's emblem:
 fine for gifts to the department, but ask before selling items with it.
-Regenerate with `python3 tools/make_slate_logo.py` (needs `pip install potracer scipy`).
+Regenerate with `python3 tools/make_slate_logo.py gcfd` (needs `pip install potracer scipy`).
+
+## Garden City Police slate coaster
+
+In `coasters/gcpd/`, rebuilt the same way from `assets/gcpd_render.webp` (preview: `previews/gcpd_slate_coaster.png`).
+`gcpd_engrave.svg` is a single black engrave layer, 100 x 100 mm with the seal 88 mm across; `gcpd_engrave.png` is the
+same as a bitmap. The feather lines are 0.2 to 0.3 mm wide, so engrave at 120 lines/cm or finer. It is a negative for
+slate; do not invert it. The seal is the police department's emblem: fine for gifts to the department, but ask before
+selling items with it. Regenerate with `python3 tools/make_slate_logo.py gcpd` (takes about a minute).
 
 ## Modular gingerbread village
 

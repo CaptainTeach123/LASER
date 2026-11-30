@@ -2,7 +2,7 @@
 """Rebuild a flat logo from a slate-coaster rendering as clean vector + raster engrave files.
 
     pip install potracer scipy pillow numpy
-    python3 tools/make_slate_logo.py [image] [name] [x0 y0 x1 y1]
+    python3 tools/make_slate_logo.py gcfd | gcpd | <name> <image> <x0 y0 x1 y1>
 
 The slate texture is removed: the picture is reduced to "fully lasered" areas and a lighter
 "half tone" for the dark-grey fills enclosed by the artwork.  Outputs in coasters/<name>/:
@@ -16,18 +16,28 @@ from scipy import ndimage
 from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-src = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "assets/gcfd_render.webp")
-name = sys.argv[2] if len(sys.argv) > 2 else "gcfd"
-box = tuple(int(v) for v in sys.argv[3:7]) if len(sys.argv) > 6 else (87, 72, 1167, 1152)
+# Per-coaster settings.  box = artwork square in the source; blur = smoothing in source pixels (less keeps finer
+# lines); clear = areas to blank and solid = areas whose mottled shading is filled in (fractions of the box);
+# circle = (cx, cy, r) outside which everything is blanked; speck = smallest bright mark kept, in source pixels.
+PRESETS = {
+    "gcfd": dict(src="assets/gcfd_render.webp", box=(87, 72, 1167, 1152), blur=1.6, speck=60, hole=14,
+                 clear=[(0, 0, 1, 0.09), (0, 0, 0.055, 0.18)], solid=[(0.04, 0.12, 0.31, 0.46), (0.69, 0.12, 0.97, 0.46)]),
+    "gcpd": dict(src="assets/gcpd_render.webp", box=(80, 85, 1160, 1165), blur=0.8, speck=10, hole=3,
+                 circle=(0.5, 0.5, 0.478), half=False),
+}
+name = sys.argv[1] if len(sys.argv) > 1 else "gcfd"
+P = PRESETS.get(name, {})
+src = os.path.join(ROOT, P["src"]) if "src" in P else sys.argv[2]
+box = P.get("box") or tuple(int(v) for v in sys.argv[3:7])
 SIZE_MM, ART_MM, UP = 100.0, 92.0, 4
-SOLID = [(0.04, 0.12, 0.31, 0.46), (0.69, 0.12, 0.97, 0.46)]   # axe heads, as fractions of the crop
 FULL, FILL = 102, 43          # brightness above FULL = lasered; enclosed areas brighter than FILL = half tone
 
 g = Image.open(src).convert("L").crop(box)
 big = g.resize((g.width * UP, g.height * UP), Image.BICUBIC)
-a = ndimage.gaussian_filter(np.asarray(big, float), 1.6 * UP)
+a = ndimage.gaussian_filter(np.asarray(big, float), P.get('blur', 1.2) * UP)
 full = a > FULL
-full = ndimage.binary_opening(full, iterations=UP // 2)
+if P.get('blur', 1.2) > 1:
+    full = ndimage.binary_opening(full, iterations=UP // 2)
 
 
 def drop_small(mask, min_area):
@@ -36,12 +46,16 @@ def drop_small(mask, min_area):
     return mask & ~np.isin(lab, [i + 1 for i, ar in enumerate(areas) if ar < min_area])
 
 
-full = drop_small(full, 60 * UP * UP)                 # stray bright flecks of slate
-full = ~drop_small(~full, 14 * UP * UP)               # pin-holes inside the lasered areas
-full[:int(full.shape[0] * 0.09)] = False              # highlights on the slate's chipped top edge
-full[:int(full.shape[0] * 0.18), :int(full.shape[1] * 0.055)] = False
+full = drop_small(full, P.get('speck', 30) * UP * UP)                 # stray bright flecks of slate
+full = ~drop_small(~full, P.get('hole', 8) * UP * UP)               # pin-holes inside the lasered areas
 H_, W_ = full.shape
-for x0, y0, x1, y1 in SOLID:                          # mottled shading: fill the holes so these areas burn evenly
+for x0, y0, x1, y1 in P.get("clear", []):             # highlights on the slate's chipped edge
+    full[int(y0 * H_):int(y1 * H_), int(x0 * W_):int(x1 * W_)] = False
+if "circle" in P:
+    yy, xx = np.ogrid[:H_, :W_]
+    cx, cy, r = P["circle"]
+    full &= (xx - cx * W_) ** 2 + (yy - cy * H_) ** 2 < (r * W_) ** 2
+for x0, y0, x1, y1 in P.get("solid", []):             # mottled shading: fill the holes so these areas burn evenly
     sl = (slice(int(y0 * H_), int(y1 * H_)), slice(int(x0 * W_), int(x1 * W_)))
     full[sl] = ~drop_small(~full[sl], 1500 * UP * UP)
 
@@ -54,7 +68,7 @@ for i in range(1, n + 1):
     if i == outside:
         continue
     reg = lab == i
-    if reg.sum() > 150 * UP * UP and np.median(soft[reg]) > FILL:
+    if P.get('half', True) and reg.sum() > 150 * UP * UP and np.median(soft[reg]) > FILL:
         half |= reg
 print(f"lasered {full.mean():.1%} of the square, half tone {half.mean():.1%}")
 
