@@ -13,7 +13,7 @@ import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-src = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "assets/gck_airport_render.webp")
+src = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "assets/gck_airport_render_fixed.png")
 name = sys.argv[2] if len(sys.argv) > 2 else "gck"
 box = tuple(int(v) for v in sys.argv[3:7]) if len(sys.argv) > 6 else (86, 88, 1176, 1172)   # artwork area in the source
 SIZE_MM, ART_MM, PX = 100.0, 94.0, 1200          # coaster, artwork width, pixels across the coaster (about 305 dpi)

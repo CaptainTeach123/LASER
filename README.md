@@ -103,7 +103,8 @@ Map data (c) OpenStreetMap contributors, ODbL.
 
 ## Garden City Regional Airport slate coaster
 
-In `coasters/gck/`, a 100 x 100 mm raster engrave made from `assets/gck_airport_render.webp`
+In `coasters/gck/`, a 100 x 100 mm raster engrave made from `assets/gck_airport_render.webp`. The rendering spelled
+the right-hand banner "DEPAITURES"; `tools/fix_gck_spelling.py` repaints it as "DEPARTURES" first.
 (preview: `previews/gck_slate_coaster.png`, greyscale on the left, dithered on the right).
 
 | File | What it is |
@@ -119,6 +120,19 @@ Slate needs little power; too much makes the marks go brown and glassy.
 
 Regenerate, or convert another rendering: `python3 tools/make_slate_engraving.py [image] [name] [x0 y0 x1 y1]`
 (the four numbers crop the artwork out of the picture).
+
+## Garden City Fire Department slate coaster
+
+In `coasters/gcfd/`, rebuilt as clean artwork from `assets/gcfd_render.webp` (preview: `previews/gcfd_slate_coaster.png`).
+
+| File | What it is |
+| --- | --- |
+| `gcfd_engrave.svg` | Vector, 100 x 100 mm. Black = engrave at full slate power. Grey `#808080` = the shaded panels inside the badge: engrave lighter (about a third of the power), or delete the layer to leave them bare. |
+| `gcfd_engrave.png` | The same as a greyscale bitmap, dark = lasered. |
+
+As with the airport file, this is a negative for slate; do not invert it. The badge is the fire department's emblem:
+fine for gifts to the department, but ask before selling items with it.
+Regenerate with `python3 tools/make_slate_logo.py` (needs `pip install potracer scipy`).
 
 ## Modular gingerbread village
 
