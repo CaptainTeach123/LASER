@@ -159,22 +159,27 @@ survey data. Regenerate with `python3 tools/make_slate_logo.py gcnds` (about fou
 
 ## Vintage gas pump layered wall art
 
-In `layered/gas_pump/`: five layers of 3 mm plywood, 261 x 290 mm assembled, drawn after `assets/gas_pump_render.webp`
-(preview with the piece list and paint colours: `previews/gas_pump_layers.png`). Each layer is one 300 x 300 mm sheet
-with its pieces already in their assembled positions.
+In `layered/gas_pump/`: five layers of 3 mm plywood, 259 x 290 mm assembled, built from `assets/gas_pump_render.webp`.
+`previews/gas_pump_layers.png` shows the rendering beside a simulation of the painted, engraved stack.
+Each layer is one 300 x 300 mm sheet with its pieces already in their assembled positions.
 
 | File | Pieces |
 | --- | --- |
 | `layer1_backer.svg` | The backing silhouette everything is glued to |
-| `layer2_sky_and_dunes.svg` | One disc cut into sky, far hills, three dune bands and rippled sand |
+| `layer2_sky_and_dunes.svg` | One disc cut into 34 sky and dune pieces, traced from the colours of the rendering |
 | `layer3_ring_sun_pump.svg` | Frame ring, sun, pump body |
 | `layer4_clouds_panels_hose.svg` | Five clouds, sand mound, meter panel, window frame, lamp bezel, hose |
 | `layer5_plinth_grass_nozzle.svg` | Pump plinth, three grass tufts, nozzle, lamp lens |
 
-Red = cut, blue = score (sand ripples, panel lines), black = engrave (lettering, screws).
-Cut, paint each piece (the preview shows the colours; the rust and chipped paint of the rendering are for you to
-add by hand), then glue layer by layer from the back. The window is scored, not cut: paint its inside blue.
-Regenerate with `python3 tools/make_gas_pump_layers.py`.
+Layers 2 to 5 also carry a greyscale engraving lifted from the rendering: rust, chipped paint, screws, sand ripples and
+grain. It is embedded in each SVG and saved beside it as `*_engrave.png` (same 300 x 300 mm canvas, so it lines up when
+both are placed at the same position). The engraving only covers what stays visible once the layers are stacked.
+
+In xTool Studio: image = Engrave (bitmap, greyscale or dithered), black shapes = Engrave (the lettering), blue = Score,
+red = Cut. Engrave first, cut last. To colour it, use thin washes or stains so the engraving shows through, or paint
+first, let it dry, then engrave through the paint. Glue layer by layer from the back.
+The rendering is about 108 dpi at this size, so the engraved texture is soft, not razor sharp.
+Regenerate with `python3 tools/make_gas_pump_layers.py` (needs `pip install shapely fonttools scipy`).
 
 ## Modular gingerbread village
 
