@@ -157,6 +157,25 @@ The street lines are about 0.15 to 0.2 mm wide: engrave at 140 lines/cm or finer
 shading of the rendering is dropped, leaving streets, river and lettering. The map is the rendering's drawing, not
 survey data. Regenerate with `python3 tools/make_slate_logo.py gcnds` (about four minutes).
 
+## Vintage gas pump layered wall art
+
+In `layered/gas_pump/`: five layers of 3 mm plywood, 261 x 290 mm assembled, drawn after `assets/gas_pump_render.webp`
+(preview with the piece list and paint colours: `previews/gas_pump_layers.png`). Each layer is one 300 x 300 mm sheet
+with its pieces already in their assembled positions.
+
+| File | Pieces |
+| --- | --- |
+| `layer1_backer.svg` | The backing silhouette everything is glued to |
+| `layer2_sky_and_dunes.svg` | One disc cut into sky, far hills, three dune bands and rippled sand |
+| `layer3_ring_sun_pump.svg` | Frame ring, sun, pump body |
+| `layer4_clouds_panels_hose.svg` | Five clouds, sand mound, meter panel, window frame, lamp bezel, hose |
+| `layer5_plinth_grass_nozzle.svg` | Pump plinth, three grass tufts, nozzle, lamp lens |
+
+Red = cut, blue = score (sand ripples, panel lines), black = engrave (lettering, screws).
+Cut, paint each piece (the preview shows the colours; the rust and chipped paint of the rendering are for you to
+add by hand), then glue layer by layer from the back. The window is scored, not cut: paint its inside blue.
+Regenerate with `python3 tools/make_gas_pump_layers.py`.
+
 ## Modular gingerbread village
 
 Cut files for a modular, interlocking gingerbread house kit are in `gingerbread/kit/` (19 sheets, 300 x 300 mm,
