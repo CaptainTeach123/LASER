@@ -27,7 +27,7 @@ def trace(mask, k, min_mm=0.12, eps=0.8):
             continue
         c = cv2.approxPolyDP(c, eps, True)[:, 0, :]
         if len(c) >= 3:
-            d.append("M" + "L".join(f"{x * k:.2f},{y * k:.2f}" for x, y in c) + "Z")
+            d.append("M" + "L".join(f"{x * k:.3f},{y * k:.3f}" for x, y in c) + "Z")
     return "".join(d)
 
 

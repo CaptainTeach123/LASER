@@ -17,7 +17,7 @@ from make_gck_vector import trace, save, OUT, SIZE_MM
 from make_gck_bold import simulate
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-UP = 3
+UP = 6                      # work at 6x the source picture: about 70 px per mm on the coaster
 
 
 def keep_big(mask, min_area):
@@ -26,27 +26,37 @@ def keep_big(mask, min_area):
     return ok[lab]
 
 
+def smooth_mask(score, px_per_mm, sigma_mm, min_mm2, level=0.5):
+    """Upscale a soft 0..1 score map, round off its boundary and drop small islands and pinholes."""
+    big = cv2.resize(score.astype("float32"), None, fx=UP, fy=UP, interpolation=cv2.INTER_CUBIC)
+    big = cv2.GaussianBlur(big, (0, 0), sigma_mm * px_per_mm)
+    m = keep_big(big > level, min_mm2 * px_per_mm ** 2)
+    return ~keep_big(~m, min_mm2 * px_per_mm ** 2)
+
+
 def cel_levels():
     """0 = bare slate, 1 = mid tone, 2 = light, at UP x the source resolution."""
     g = cv2.imread(os.path.join(OUT, "gck_airport_preview.png"), cv2.IMREAD_GRAYSCALE)
-    # flat tones: wipe out the stipple, keep region edges
-    s = cv2.medianBlur(g, 9)
-    for _ in range(3):
-        s = cv2.bilateralFilter(s, 9, 45, 7)
-    big = lambda im: cv2.GaussianBlur(cv2.resize(im, None, fx=UP, fy=UP, interpolation=cv2.INTER_CUBIC), (0, 0), 1.6)
-    sb, gb = big(s).astype(float) / 255, big(g).astype(float) / 255
-    lvl = (sb > 0.2).astype("uint8") + (sb > 0.56).astype("uint8")
-    k = lambda px: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (px, px))
-    for v in (2, 1):                                           # tidy each tone into clean patches
-        m = cv2.morphologyEx((lvl >= v).astype("uint8"), cv2.MORPH_OPEN, k(13))
-        m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, k(13))
-        lvl = np.where(m > 0, np.maximum(lvl, v), np.minimum(lvl, v - 1)).astype("uint8")
-    # line work from the original: thin light lines and thin dark lines, minus the speckle
-    g8 = (gb * 255).astype("uint8")
-    light = keep_big(cv2.morphologyEx(g8, cv2.MORPH_TOPHAT, k(19)) > 70, 150)
-    dark = keep_big(cv2.morphologyEx(g8, cv2.MORPH_BLACKHAT, k(19)) > 80, 110)
-    lvl[light] = 2
-    lvl[dark] = 0
+    ppm = g.shape[1] * UP / SIZE_MM
+    # flat tones: wipe out the stipple and texture, keep the region edges
+    s = cv2.medianBlur(g, 11)
+    for _ in range(4):
+        s = cv2.bilateralFilter(s, 11, 40, 9)
+    s = s.astype("float32") / 255
+    soft = lambda t: np.clip((s - t) / 0.10 + 0.5, 0, 1)      # soft step around threshold t
+    light = smooth_mask(soft(0.56), ppm, 0.10, 0.35)
+    mid = smooth_mask(soft(0.20), ppm, 0.10, 0.35) | light
+    lvl = mid.astype("uint8") + light.astype("uint8")
+    # line work from the original picture: thin light lines and thin dark lines, minus the speckle
+    k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
+    gd = cv2.GaussianBlur(g, (0, 0), 0.6)
+    top = cv2.morphologyEx(gd, cv2.MORPH_TOPHAT, k).astype("float32") / 255
+    blk = cv2.morphologyEx(gd, cv2.MORPH_BLACKHAT, k).astype("float32") / 255
+    step = lambda r, t: np.clip((r - t) / 0.12 + 0.5, 0, 1)
+    lines_light = smooth_mask(step(top, 0.26), ppm, 0.035, 0.05)
+    lines_dark = smooth_mask(step(blk, 0.30), ppm, 0.035, 0.035)
+    lvl[lines_light] = 2
+    lvl[lines_dark] = 0
     return lvl
 
 
@@ -59,7 +69,7 @@ def main():
     period, width = 0.55 / k * 1.4142, 0.26 / k * 1.4142
     hatch = ((xx + yy) % period) < width
     engrave = (lvl == 2) | ((lvl == 1) & hatch)
-    save("gck_airport_cel.svg", [("engrave", "#000000", trace(engrave, k, min_mm=0.2, eps=0.8))])
+    save("gck_airport_cel.svg", [("engrave", "#000000", trace(engrave, k, min_mm=0.2, eps=1.2))])
     small = cv2.resize(lvl, (1200, 1200), interpolation=cv2.INTER_NEAREST)
     dpi = 1200 / (SIZE_MM / 25.4)
     Image.fromarray((255 - small.astype(int) * 255 // 2).astype("uint8")).save(os.path.join(OUT, "gck_airport_cel_LASER.png"), dpi=(dpi, dpi))
@@ -71,8 +81,9 @@ def main():
     sheet = np.full((1200 + 120, 2400 + 180, 3), (233, 228, 220), "uint8")
     sheet[60:1260, 60:1260] = flat; sheet[60:1260, 1320:2520] = sim
     Image.fromarray(sheet).save(os.path.join(ROOT, "previews", "gck_airport_cel.png"))
-    c = sim[430:800, 660:1190]
-    Image.fromarray(cv2.resize(c, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)).save(os.path.join(ROOT, "previews", "gck_airport_cel_zoom.png"))
+    full = simulate(engrave.astype("float32"))
+    f = full.shape[0] / 1200
+    Image.fromarray(full[int(430 * f):int(800 * f), int(660 * f):int(1190 * f)]).save(os.path.join(ROOT, "previews", "gck_airport_cel_zoom.png"))
 
 
 if __name__ == "__main__":
