@@ -2,7 +2,7 @@
 """Vector (SVG) versions of the Garden City airport slate coaster.
 
 gck_airport_vector_tones.svg  four grey tones as separate colour layers; give each its own power
-                              (lighter grey in the file = stronger engrave = lighter on slate)
+                              (blue = weakest, green, orange, black = strongest)
 gck_airport_vector.svg        single on/off layer (pen-and-ink look), black = engrave
 """
 import os
@@ -14,8 +14,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "coasters", "garden_city")
 SIZE_MM, UP = 95.0, 3
 # (layer name, fill colour in the file, lower bound of brightness 0..1)
-TONES = [("tone1-faint", "#5c6064", 0.14), ("tone2-light", "#8a8e91", 0.36),
-         ("tone3-strong", "#b9bcbe", 0.58), ("tone4-full", "#e8eaeb", 0.80)]
+# Strongly different hues, because xTool Studio merged four shades of grey into one layer.
+TONES = [("tone1-faint", "#0000ff", 0.14), ("tone2-light", "#00a000", 0.36),
+         ("tone3-strong", "#ff8000", 0.58), ("tone4-full", "#000000", 0.80)]
 
 
 def trace(mask, k, min_mm=0.12, eps=0.8):
@@ -49,6 +50,11 @@ def main():
     bounds = [t[2] for t in TONES] + [9.0]
     save("gck_airport_vector_tones.svg",
          [(n, col, trace((a >= lo) & (a < hi), k, min_mm=0.15)) for (n, col, lo), hi in zip(TONES, bounds[1:])])
+    # the same four tones as one greyscale bitmap, for a power-modulated "grayscale" engrave mode
+    small = np.asarray(g.filter(ImageFilter.GaussianBlur(0.55))) / 255.0
+    level = sum((small >= t[2]).astype(int) for t in TONES)            # 0 = untouched ... 4 = full
+    dpi = g.width / (SIZE_MM / 25.4)
+    Image.fromarray((255 - level * 255 // 4).astype("uint8")).save(os.path.join(OUT, "gck_airport_4tone_LASER.png"), dpi=(dpi, dpi))
 
 
 if __name__ == "__main__":
