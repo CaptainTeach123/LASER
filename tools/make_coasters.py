@@ -133,7 +133,9 @@ def write_svg(path, w, h, engrave_d, text_d, cut_svg, score_d=None):
         parts.append(f'<g id="engrave"><path fill="#000000" stroke="none" d="{text_d}"/></g>')
     if score_d:
         parts.append(f'<g id="score"><path fill="none" stroke="#0000ff" stroke-width="0.1" d="{score_d}"/></g>')
-    parts.append(f'<g id="cut" fill="none" stroke="#ff0000" stroke-width="0.1">{cut_svg}</g></svg>')
+    if cut_svg:
+        parts.append(f'<g id="cut" fill="none" stroke="#ff0000" stroke-width="0.1">{cut_svg}</g>')
+    parts.append("</svg>")
     with open(path, "w") as fh:
         fh.write("\n".join(parts))
     print(f"{os.path.relpath(path, ROOT):55s} {os.path.getsize(path) / 1024:7.0f} kB")

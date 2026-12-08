@@ -73,5 +73,34 @@ def main(size=100.0, mm_per_m=1 / 42.0):
               f'<rect x="0" y="0" width="{size}" height="{size}" rx="8" ry="8"/>')
 
 
+def slate(size=100.0, mm_per_m=1 / 42.0, margin=7.0):
+    """Engrave-only versions for slate blanks: no cut line, no border, wider margin for the rough edge."""
+    out = os.path.join(ROOT, "coasters", "baylor")
+    md = MapData(os.path.join(ROOT, "data", "waco_osm.json.gz"), lat0=31.5545, lon0=-97.1275)
+    curves, w, h = trace(os.path.join(ROOT, "assets", "baylor_logo.png"))
+    c = size / 2
+
+    ty = c + 27.0
+    disc = Point(c, c).buffer(c - margin, resolution=64)
+    window = disc.intersection(box(0, 0, size, ty - 0.9))
+    logo = logo_shape(curves, w, h, c, c - 9, 38)
+    engrave, _ = md.build(mm_per_m, c, c - 9, 1.15, window.difference(halo(logo)))
+    rule = box(0, ty - 0.2, size, ty + 0.2).intersection(disc)
+    texts = text_path("BAYLOR BEARS", c, ty + 6.2, 3.3, 0.18)[0] + text_path("WACO, TEXAS", c, ty + 10.6, 1.9, 0.3)[0]
+    write_svg(f"{out}/round_waco_map_slate.svg", size, size, poly_d(unary_union([engrave, logo, rule])), texts, None)
+
+    strip = 13.0
+    inner = rrect(margin, margin, size - 2 * margin, size - 2 * margin, 3.0)
+    base = size - margin - strip
+    window = inner.intersection(box(0, 0, size, base))
+    cy = (margin + base) / 2
+    logo = logo_shape(curves, w, h, c, cy, 40)
+    engrave, _ = md.build(mm_per_m, c, cy, 1.15, window.difference(halo(logo)))
+    rule = box(margin, base + 0.9, size - margin, base + 1.3)
+    texts = text_path("BAYLOR BEARS", c, base + 7.6, 4.0, 0.2)[0] + text_path("WACO, TEXAS", c, base + 11.7, 1.8, 0.3)[0]
+    write_svg(f"{out}/square_waco_map_slate.svg", size, size, poly_d(unary_union([engrave, logo, rule])), texts, None)
+
+
 if __name__ == "__main__":
+    slate()
     main()

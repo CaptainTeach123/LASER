@@ -68,9 +68,10 @@ def rrect_d(x, y, w, h, r):
 
 
 def write(path, size, engrave_d, cut):
+    """cut=None writes an engrave-only file (for pre-made blanks such as slate)."""
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}mm" height="{size}mm" viewBox="0 0 {size} {size}">\n'
            f'<g id="engrave"><path fill="#000000" fill-rule="evenodd" stroke="none" d="{engrave_d}"/></g>\n'
-           f'<g id="cut" fill="none" stroke="#ff0000" stroke-width="0.1">{cut}</g></svg>')
+           + (f'<g id="cut" fill="none" stroke="#ff0000" stroke-width="0.1">{cut}</g>' if cut else "") + "</svg>")
     open(path, "w").write(svg)
     print(f"{os.path.relpath(path, ROOT):50s} {os.path.getsize(path) / 1024:6.0f} kB")
 
@@ -101,6 +102,15 @@ def main(png, name, caption=None, size=100.0):
         logo_s = logo_d(curves, w, h, c, c, size - 18, size - 18)
         logo_si = logo_d(curves, w, h, c, c, size - 22, size - 22)
         text_r = text_s = ""
+
+    # slate blanks: engrave only, no cut line and no border (slate edges are rough and uneven,
+    # so a border would show up any off-centre placement)
+    if caption:
+        write(f"{out}/round_slate.svg", size, logo_r + text_r, None)
+        write(f"{out}/square_slate.svg", size, logo_d(curves, w, h, c, c - 7, 72, 60) + text_path(caption, c, size - 12.5, 4.2, 0.3)[0], None)
+    else:
+        write(f"{out}/round_slate.svg", size, logo_ri, None)
+        write(f"{out}/square_slate.svg", size, logo_si, None)
 
     # logo engraved (dark logo on light wood)
     write(f"{out}/round_engrave.svg", size, ring + logo_r + text_r, cut_round)

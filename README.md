@@ -38,6 +38,10 @@ Regenerate with `python3 tools/make_logo_coasters.py assets/baylor_logo.png bayl
 I-35, the downtown grid and the Baylor campus area), from OpenStreetMap data. Regenerate with
 `python3 tools/make_baylor_waco.py`.
 
+Slate blanks: `round_slate.svg`, `square_slate.svg`, `round_waco_map_slate.svg` and `square_waco_map_slate.svg`
+are engrave-only (no cut line, no border, wider margin for slate's rough edge). On slate the engraved areas
+come out light grey against the dark stone. Centre the artwork on the blank with the camera view.
+
 ## Miami Dolphins + skyline coasters
 
 In `coasters/dolphins/`: `round_skyline.svg` and `square_skyline.svg`, each 100 x 100 mm.
