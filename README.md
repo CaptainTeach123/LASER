@@ -123,3 +123,7 @@ In `coasters/garden_city/`, made from `assets/gck_airport_original.webp` with th
 In xTool Studio: import the PNG, check it is 95 x 95 mm, set it to Engrave with a dithered bitmap mode
 (slate only marks or does not mark, so shading has to come from dots), and do not tick any invert option.
 Regenerate with `python3 tools/make_gck_slate.py`.
+
+`previews/gck_airport_laser_simulation.png` simulates the candidates at laser resolution (0.1 mm line pitch,
+0.175 mm spot). The dithered PNG holds up best; a "bold" simplified version (third panel, from
+`tools/make_gck_bold.py`) lost too much detail and is not shipped.
