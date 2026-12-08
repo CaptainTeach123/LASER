@@ -137,3 +137,8 @@ Regenerate with `python3 tools/make_gck_slate.py`.
 
 - `coasters/garden_city/gck_airport_redraw.svg` - single engrave layer, mid tone as fine 45-degree hatching, sign panel solid.
 - `coasters/garden_city/gck_airport_redraw_LASER.png` - 3-level bitmap (2400 px, 95 mm), dark = engraved.
+
+## Coaster jig (4 x 4 in)
+
+`jigs/coaster_4x4_jig_10up.svg` (582.5 x 240.2 mm, 10 pockets), `_4up.svg` and `_1up.svg`, made by `tools/make_jig.py [coaster_mm] [clearance_mm]`.
+Pockets are 102.1 mm (101.6 mm coaster + 0.5 mm clearance) on a 114.1 mm pitch, first pocket 12 mm in from the top-left corner. Red = cut, blue = corner mark.
