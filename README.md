@@ -108,3 +108,16 @@ Map data (c) OpenStreetMap contributors, ODbL.
 ## Modular gingerbread village
 
 Concept render and kit description in `gingerbread/` (no cut files yet).
+
+## Garden City Regional Airport slate coaster
+
+In `coasters/garden_city/`, made from `assets/gck_airport_original.webp` with the sign corrected to DEPARTURES.
+
+| File | Use |
+| --- | --- |
+| `gck_airport_LASER.png` | Import this one. Inverted for slate: dark pixels are engraved and come out light. 95 x 95 mm. |
+| `gck_airport_preview.png` | How the result should look on the slate. Not for the laser. |
+
+In xTool Studio: import the PNG, check it is 95 x 95 mm, set it to Engrave with a dithered bitmap mode
+(slate only marks or does not mark, so shading has to come from dots), and do not tick any invert option.
+Regenerate with `python3 tools/make_gck_slate.py`.
