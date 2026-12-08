@@ -119,6 +119,8 @@ In `coasters/garden_city/`, made from `assets/gck_airport_original.webp` with th
 | `gck_airport_vector.svg` | Vector version: black shapes are engraved. Pure on/off line art, no dithering needed. 95 x 95 mm. Made by `tools/make_gck_vector.py`. |
 | `gck_airport_vector_tones.svg` | Vector with the grey shading kept: four tone layers in distinct colours. Give each its own engrave power: blue (`tone1-faint`) weakest, then green, orange, and black (`tone4-full`) strongest. |
 | `gck_airport_4tone_LASER.png` | The same four tones as one greyscale bitmap, for a power-modulated grayscale engrave mode (no layers needed). |
+| `gck_airport_cel.svg` | Cel-shaded vector: flat light areas, mid tone as diagonal hatching, clean line work. One engrave layer, one power setting. Made by `tools/make_gck_cel.py`. |
+| `gck_airport_cel_LASER.png` | The cel-shaded picture as a 3-level greyscale bitmap (inverted for slate), for a grayscale or dither engrave mode. |
 | `gck_airport_preview.png` | How the result should look on the slate. Not for the laser. |
 
 In xTool Studio: import the PNG, check it is 95 x 95 mm, set it to Engrave with a dithered bitmap mode
