@@ -130,3 +130,10 @@ Regenerate with `python3 tools/make_gck_slate.py`.
 `previews/gck_airport_laser_simulation.png` simulates the candidates at laser resolution (0.1 mm line pitch,
 0.175 mm spot). The dithered PNG holds up best; a "bold" simplified version (third panel, from
 `tools/make_gck_bold.py`) lost too much detail and is not shipped.
+
+### Garden City airport: clean redraw (recommended)
+
+`assets/gck_airport_redraw.png` is a 2880 px three-tone redraw of the picture. `tools/make_gck_redraw.py` turns it into:
+
+- `coasters/garden_city/gck_airport_redraw.svg` - single engrave layer, mid tone as fine 45-degree hatching, sign panel solid.
+- `coasters/garden_city/gck_airport_redraw_LASER.png` - 3-level bitmap (2400 px, 95 mm), dark = engraved.
