@@ -26,14 +26,14 @@ ITALIC = "/usr/share/fonts/truetype/liberation/LiberationSerif-Italic.ttf"
 # line widths in mm at this scale (about 1 mm = 155 m); nothing thinner than the laser can hold cleanly
 # slate holds a light line down to about 0.3 mm and a dark gap down to about 0.26 mm, so nothing is finer than that
 MIN_LINE, MIN_GAP = 0.30, 0.26
-MIN_BLOCK = 0.9                       # blocks smaller than this (mm2, street centre to centre) are opened up
-EDGE_STUB = 3.5                       # scraps shorter than this (mm) that only poke in from the map edge are cut
+MIN_BLOCK = 0.30                      # blocks smaller than this (mm2, street centre to centre) are opened up
+EDGE_STUB = 1.8                       # scraps shorter than this (mm) that only poke in from the map edge are cut
 MAIN_WELD = 0.30                      # notches and slivers in the main roads narrower than twice this (mm) are filled
 HIGHWAY_WELD = 0.5                    # same for the trunk highway, whose twin carriageways leave long slivers
 MAIN_STUB = 3.0                       # main-road tails shorter than this (mm) that end in the open are cut
-DEAD_END = 30.0                        # minor streets that dead-end within this length (mm) are cut back to the junction
+DEAD_END = 2.0                         # minor streets that dead-end within this length (mm) are cut back to the junction
 STUB = 1.6                            # minor dead ends shorter than this (mm) are left out
-STREET_SPACING = 1.00                # minor streets closer than this (mm) to a parallel road are left out
+STREET_SPACING = 0.80                # minor streets closer than this (mm) to a parallel road are left out
 # bold solid main roads over a fine street grid
 mc.WIDTHS = {"motorway": 0.85, "trunk": 0.85, "primary": 0.8, "secondary": 0.6, "tertiary": 0.44,
              "residential": 0.25, "unclassified": 0.25, "living_street": 0.25,
@@ -290,7 +290,7 @@ def main():
     bank, verge = water.buffer(0.55), mains.buffer(0.45)
     def hugs(r):
         ln = LineString(to_mm(r[1]))
-        if r[0] in minor and ln.intersection(verge).length > 0.6 * ln.length:
+        if r[0] in minor and ln.length > 2.0 and ln.intersection(verge).length > 0.6 * ln.length:
             return True
         return r[0] in minor + ("tertiary",) and ln.intersection(bank).length > 0.4 * ln.length
     roads = [r for r in keep["roads"] if not hugs(r)]
@@ -319,10 +319,9 @@ def main():
         cut += [("residential", back(list(g.coords))) for g in getattr(rest, "geoms", [rest])
                 if g.geom_type == "LineString" and g.length > 0.3]
     verge = mains.buffer(0.45)
-    cut = [r for r in cut if not (r[0] in minor and LineString(to_mm(r[1])).intersection(verge).length
-                                  > 0.6 * LineString(to_mm(r[1])).length)]          # frayed edges, not streets
     shoulder = mains.buffer(0.75)                 # a piece that never leaves the shoulder is a sliver beside the road
-    cut = [r for r in cut if not (r[0] in minor and shoulder.contains(LineString(to_mm(r[1]))))]
+    cut = [r for r in cut if not (r[0] in minor and LineString(to_mm(r[1])).length > 2.0
+                                  and shoulder.contains(LineString(to_mm(r[1]))))]   # short cross streets are fine
     roads = trim_spurs(cut, to_mm, minor, DEAD_END, R_MAP - 0.3, tied=mains.buffer(0.1))
     print(f"streets: kept {len(roads)} of {n0} ways")
     md.raw["roads"] = roads
