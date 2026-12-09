@@ -159,8 +159,11 @@ def tones():
     light = trace(lvl == 2, k, min_mm=0.15, eps=1.0) + text_d
     mid = trace(lvl == 1, k, min_mm=0.2, eps=1.0)
     save("gck_airport_tones.svg", [("mid-LOW-POWER", "#ff8000", mid), ("light-FULL-POWER", "#000000", light)])
-    save("gck_airport_tones_light_only.svg", [("light-FULL-POWER", "#000000", light)])
-    save("gck_airport_tones_mid_only.svg", [("mid-LOW-POWER", "#ff8000", mid)])
+    # separate files carry the same four tiny corner dots, so both import with an identical outline
+    # and line up exactly when given the same position (or centre-aligned to each other)
+    dots = "".join(f"M{x},{y}h0.3v0.3h-0.3Z" for x in (0, SIZE_MM - 0.3) for y in (0, SIZE_MM - 0.3))
+    save("gck_airport_tones_light_only.svg", [("light-FULL-POWER", "#000000", light + dots)])
+    save("gck_airport_tones_mid_only.svg", [("mid-LOW-POWER", "#ff8000", mid + dots)])
     lvl[fill(lvl.shape, [p for _, ps in sign for p in ps])] = 0
     lvl[fill(lvl.shape, [p for _, ps in banner for p in ps])] = 2
     small = cv2.resize(lvl, (1600, 1600), interpolation=cv2.INTER_AREA)
@@ -172,5 +175,7 @@ def tones():
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    if "tones" not in sys.argv:
+        main()
     tones()
