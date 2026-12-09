@@ -24,9 +24,10 @@ ITALIC = "/usr/share/fonts/truetype/liberation/LiberationSerif-Italic.ttf"
 # line widths in mm at this scale (about 1 mm = 155 m); nothing thinner than the laser can hold cleanly
 # slate holds a light line down to about 0.3 mm and a dark gap down to about 0.26 mm, so nothing is finer than that
 MIN_LINE, MIN_GAP = 0.30, 0.26
+STREET_SPACING = 0.80                # minor streets closer than this (mm) to a parallel road are left out
 # bold solid main roads over a fine street grid
 mc.WIDTHS = {"motorway": 0.85, "trunk": 0.85, "primary": 0.8, "secondary": 0.6, "tertiary": 0.44,
-             "residential": 0.28, "unclassified": 0.28, "living_street": 0.28,
+             "residential": 0.25, "unclassified": 0.25, "living_street": 0.25,
              "motorway_link": 0.44, "trunk_link": 0.44, "primary_link": 0.42, "secondary_link": 0.36, "tertiary_link": 0.34}
 mc.WATERLINE = {"river": 1.1, "canal": 0.42, "stream": 0.3}
 mc.RAIL = 0.3
@@ -91,6 +92,53 @@ def line_text(face, s, cx, cy, cap_mm, angle_deg=0.0, tracking=0.04):
     return "".join(d), total
 
 
+def thin_streets(roads, xy, spacing):
+    """Drop minor streets that run alongside another road closer than `spacing` mm, so the grid stays open.
+    Main roads are always kept; minor streets are taken longest first. roads = [(class, [(lon, lat), ...])]."""
+    import numpy as np
+    minor = ("residential", "unclassified", "living_street")
+
+    def pieces(pts):
+        """Midpoints and unit directions of the line chopped into steps of about 0.3 mm."""
+        p = np.array(xy(pts))
+        seg = np.diff(p, axis=0)
+        ln = np.hypot(seg[:, 0], seg[:, 1])
+        mids, dirs = [], []
+        for a, d, l in zip(p[:-1], seg, ln):
+            if l < 1e-6:
+                continue
+            k = max(1, int(round(l / 0.3)))
+            for j in range(k):
+                mids.append(a + d * (j + 0.5) / k); dirs.append(d / l)
+        return np.array(mids).reshape(-1, 2), np.array(dirs).reshape(-1, 2), float(ln.sum())
+
+    todo, M, D, kept = [], [np.zeros((0, 2))], [np.zeros((0, 2))], []
+    for r in roads:
+        m, d, length = pieces(r[1])
+        if r[0] in minor:
+            todo.append((length, r, m, d))
+        else:
+            kept.append(r); M.append(m); D.append(d)
+    M, D = np.vstack(M), np.vstack(D)
+    for length, r, m, d in sorted(todo, key=lambda t: -t[0]):
+        if len(m) == 0:
+            continue
+        crowded = 0
+        for p, u in zip(m, d):
+            v = M - p
+            near = (np.abs(v[:, 0]) < spacing) & (np.abs(v[:, 1]) < spacing)
+            if not near.any():
+                continue
+            v, w = v[near], D[near]
+            along, across = v @ u, np.abs(v[:, 0] * u[1] - v[:, 1] * u[0])
+            parallel = np.abs(w @ u) > 0.85
+            crowded += bool((parallel & (np.abs(along) < 0.35) & (across > 0.15) & (across < spacing)).any())
+        if crowded > 0.5 * len(m):
+            continue
+        kept.append(r); M = np.vstack([M, m]); D = np.vstack([D, d])
+    return kept
+
+
 def ring(r_out, r_in):
     return Point(C, C).buffer(r_out, resolution=96).difference(Point(C, C).buffer(r_in, resolution=96))
 
@@ -105,8 +153,11 @@ def star(angle_deg, r, big=2.3, small=0.62):
 def main():
     serif, italic = Face(SERIF), Face(ITALIC)
     md = mc.MapData(os.path.join(ROOT, "data", "garden_city_osm.json.gz"), LAT0, LON0)
-    md.raw["roads"] = [r for r in md.raw["roads"] if r[0] != "service"]
     mm_per_m = 2 * R_MAP / SPAN_M
+    md.raw["roads"] = [r for r in md.raw["roads"] if r[0] != "service" and not r[0].endswith("_link")]
+    n0 = len(md.raw["roads"])
+    md.raw["roads"] = thin_streets(md.raw["roads"], lambda pts: md.xy(pts, mm_per_m, C, C), STREET_SPACING)
+    print(f"streets: kept {len(md.raw['roads'])} of {n0} ways")
     window = Point(C, C).buffer(R_MAP, resolution=96)
     md.raw["rails"] = []                                                  # no railway
     # the river is built apart from the streets so its banks can be smoothed
