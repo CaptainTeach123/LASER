@@ -131,10 +131,31 @@ def mural(w, h, ppm):
     return (np.asarray(lit) > 127).astype("uint8")
 
 
+def street(big):
+    """Touch-ups to the drawing, in drawing pixels, to match the photo: the nearest signal is seen from behind, the
+    double centre line is ruled straight and stops across the junction between the two crosswalk bands, and the
+    stray kerb outline at the lower left becomes one clean kerb line."""
+    q = lambda *v: tuple(int(round(c * UP)) for c in v)
+    box = lambda x0, y0, x1, y1, tone: cv2.rectangle(big, q(x0, y0), q(x1, y1), tone, -1)
+    rule = lambda x0, y0, x1, y1, wide=3.6: cv2.line(big, q(x0, y0), q(x1, y1), 0, int(round(wide * UP)), cv2.LINE_AA)
+    box(569.5, 504.5, 586.5, 541.5, 0)                               # back of the nearest signal head: no lamps
+    box(609, 478, 641, 555, 255)                                     # centre line: wipe, then rule it again
+    box(609, 565, 641, 631, 255)
+    box(609, 645, 641, 712, 255)
+    for x in (620.6, 628.4):
+        rule(x, 481, x, 555)
+        rule(x, 646, x, 712)
+    cv2.fillPoly(big, [np.array([q(468, 622), q(504, 622), q(504, 668), q(476, 690), q(462, 684)], dtype=np.int32)], 255)
+    rule(500, 628, 472, 684)                                         # left kerb
+    box(499, 633, 768, 643.5, 0)                                     # near crosswalk band, kerb to kerb
+
+
 def art_path():
     g = cv2.imread(ART, cv2.IMREAD_GRAYSCALE)
     ppm = ART_R * UP / R                                             # pixels per mm after enlarging
-    big = cv2.resize(g, None, fx=UP, fy=UP, interpolation=cv2.INTER_CUBIC).astype("float32")
+    big = cv2.resize(g, None, fx=UP, fy=UP, interpolation=cv2.INTER_CUBIC)
+    street(big)
+    big = big.astype("float32")
     light = (cv2.GaussianBlur(big, (0, 0), 0.35 * UP) > 140).astype("uint8")
     disc = lambda mm: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * max(int(round(mm * ppm)), 1) + 1,) * 2)
     # hairline dark strokes are thickened, hairline light slivers too, then specks are dropped
