@@ -147,9 +147,12 @@ def street(big):
     box(620, 455, 638.5, 466, 255)
     big[t:b, l + dx:r + dx] = head
     box(622.4, 276, 633.5, 480, 255)                                 # far centre line: the dashes become a double line too
-    rule(625, 277, 625, 286, 3.4)
     for x in (621.3, 628.7):
-        rule(x, 284, x, 484)
+        rule(x, 291, x, 484)
+    arm = [(716, 463), (781, 463)] + [(781 + 10.5 * math.sin(a), 473.5 - 10.5 * math.cos(a)) for a in np.linspace(0.2, math.pi / 2, 8)] + [(791.5, 488)]
+    arm = np.array([q(*pt) for pt in arm], dtype=np.int32)           # the signal arm stays dark through the tree, in a
+    cv2.polylines(big, [arm], False, 255, int(round(13 * UP)), cv2.LINE_AA)   # light channel, right to its pole
+    cv2.polylines(big, [np.vstack([[q(700, 463)], arm, [q(791.5, 492)]])], False, 0, int(round(5.2 * UP)), cv2.LINE_AA)
     box(609, 487, 641, 553, 255)                                     # near centre line: wipe, then draw it as a pair
     box(609, 565, 641, 631, 255)                                     # that spreads and thickens toward the viewer
     box(609, 645, 641, 712, 255)
