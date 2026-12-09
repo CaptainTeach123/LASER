@@ -96,7 +96,7 @@ def mural(w, h, ppm):
         lit.paste(0, (0, 0), word)
         keep.paste(255, (0, 0), grow(word, rim + gap))
 
-    # elephant ears: long arrowhead leaves with two pointed back lobes and a dark midrib, packed in wherever they fit
+    # elephant ears: long arrowhead leaves with two pointed back lobes, packed in wherever they fit
     def ear(length, angle):
         size = mm(length * 1.25) | 1
         tile = Image.new("L", (size, size), 0)
@@ -105,8 +105,6 @@ def mural(w, h, ppm):
         put = lambda u, v: (size / 2 + (u * cs - v * sn) * length * ppm, size / 2 + (u * sn + v * cs) * length * ppm)
         half = [(0, 0.58), (0.10, 0.38), (0.21, 0.16), (0.29, -0.08), (0.32, -0.30), (0.27, -0.52), (0.15, -0.38), (0.06, -0.26), (0, -0.16)]
         ImageDraw.Draw(tile).polygon([put(u, v) for u, v in half] + [put(-u, v) for u, v in reversed(half[1:-1])], fill=255)
-        if length >= 1.25:
-            ImageDraw.Draw(rib).line([put(0, -0.16), put(0, 0.36)], fill=255, width=mm(0.26))
         return tile, rib
 
     rng = np.random.RandomState(1887)
