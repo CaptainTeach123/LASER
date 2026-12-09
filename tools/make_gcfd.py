@@ -71,6 +71,44 @@ T_LIGHT, T_MID = 115, 47
 MIN_LINE_MM, MIN_GAP_MM, KEY_MM = 0.30, 0.26, 0.24
 
 
+def fit_glyph(n, ppm, ch, box):
+    """Character stretched to fill box = (x0, y0, x1, y1) in mm, as a full-size mask."""
+    x0, y0, x1, y1 = (int(round(v * ppm)) for v in box)
+    font = ImageFont.truetype(SERIF, int(round((y1 - y0) / CAP)))
+    sz = int(font.size * 2.4) | 1
+    patch = Image.new("L", (sz, sz), 0)
+    ImageDraw.Draw(patch).text((sz // 2, sz // 2), ch, font=font, fill=255, anchor="mm")
+    patch = patch.crop(patch.getbbox()).resize((x1 - x0, y1 - y0), Image.LANCZOS)
+    full = Image.new("L", (n, n), 0)
+    full.paste(patch, (x0, y0))
+    return np.asarray(full) > 127
+
+
+def big_type(light, ppm):
+    """F and D: traced letters out, real type in, same place and size. GC and 1887: traced shapes, smoothed."""
+    n = light.shape[0]
+    c, lab, st, cen = cv2.connectedComponentsWithStats(light, connectivity=8)
+    X, Y = cen[:, 0] / ppm - RING_C[0], cen[:, 1] / ppm - RING_C[1]
+    R, area = np.hypot(X, Y), st[:, cv2.CC_STAT_AREA] / ppm / ppm
+    box = lambda ids: (min(st[i, 0] for i in ids) / ppm, min(st[i, 1] for i in ids) / ppm,
+                       max(st[i, 0] + st[i, 2] for i in ids) / ppm, max(st[i, 1] + st[i, 3] for i in ids) / ppm)
+    pick = lambda cond: [i for i in range(1, c) if cond(i)]
+    groups = {"F": pick(lambda i: -29 < X[i] < -20 and abs(Y[i]) < 6 and 20 < area[i] < 90),
+              "D": pick(lambda i: 20 < X[i] < 29 and abs(Y[i]) < 6 and 20 < area[i] < 90),
+              "GC": pick(lambda i: R[i] < 9 and 80 < area[i] < 200),
+              "1887": pick(lambda i: 19.5 < R[i] < 27.5 and Y[i] > 0 and abs(X[i]) < 12 and 1 < area[i] < 25)}
+    assert [len(v) for v in groups.values()] == [1, 1, 1, 4], {k: len(v) for k, v in groups.items()}
+    for ch in "FD":
+        light[np.isin(lab, groups[ch])] = 0
+        light[fit_glyph(n, ppm, ch, box(groups[ch]))] = 1
+    # the monogram and the date keep the mock-up's own letter shapes (no font matches them); just smooth their edges
+    for name in ("GC", "1887"):
+        m = np.isin(lab, groups[name])
+        light[m] = 0
+        light[cv2.GaussianBlur(m.astype("float32"), (0, 0), 0.2 * ppm) > 0.5] = 1
+    return light
+
+
 def levels():
     g = cv2.imread(os.path.join(ROOT, "assets", "gcfd_mockup.png"), cv2.IMREAD_GRAYSCALE)
     g = g[CY - HALF:CY + HALF, CX - HALF:CX + HALF]
@@ -133,7 +171,8 @@ def levels():
     light &= 1 - cv2.dilate(hair, disc(MIN_GAP_MM / 4))
     light = (cv2.GaussianBlur(light.astype('float32'), (0, 0), 0.07 * ppm) > 0.5).astype('uint8')   # no nicks
 
-    light = ring_lettering(light, ppm)
+    light = big_type(ring_lettering(light, ppm), ppm)
+    arms = filled(arms)                                  # panels whole again where the old letters were
     # mid tone fills each arm panel flat, with a dark keyline to anything light
     arms &= 1 - cv2.dilate(light, disc(KEY_MM))
     arms = drop_small(cv2.morphologyEx(arms, cv2.MORPH_OPEN, disc(0.2)), 0.5)
