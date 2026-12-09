@@ -36,23 +36,52 @@ def shade(n):
 
 
 # ---------------------------------------------------------------- flat artwork (local mm)
+def sill(cx, y, w):
+    """Window sill with a pillow of icing snow on it."""
+    return (f'<path d="M{cx - w / 2 - 3},{y + 3.4}v-2.2q{w * 0.2},-3.4 {w * 0.42},-1.4q{w * 0.16},-2.6 {w * 0.36},-0.4q{w * 0.14},-1.8 {w * 0.22 + 6},1.6v2.4Z" '
+            f'fill="{CREAM}" stroke="{ENG}" stroke-width="0.5" stroke-linejoin="round"/>')
+
+
 def round_win(cx, cy, r):
-    dots = "".join(f'<circle cx="{cx + (r + 3.6) * math.cos(a):.2f}" cy="{cy + (r + 3.6) * math.sin(a):.2f}" r="0.8" fill="{ENG}"/>'
-                   for a in [i * math.tau / 18 for i in range(18)])
-    return (f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="url(#glow)" stroke="{ENG}" stroke-width="0.7"/>'
-            f'<path d="M{cx - r},{cy}H{cx + r}M{cx},{cy - r}V{cy + r}" stroke="{WOOD}" stroke-width="2"/>{dots}')
+    dots = "".join(f'<circle cx="{cx + (r + 5.2) * math.cos(a):.2f}" cy="{cy + (r + 5.2) * math.sin(a):.2f}" r="{0.95 if i % 2 else 0.6}" fill="{ENG}"/>'
+                   for i, a in enumerate(i * math.tau / 24 for i in range(24)))
+    spokes = "".join(f"M{cx},{cy}L{cx + r * math.cos(a):.2f},{cy + r * math.sin(a):.2f}" for a in (math.pi / 4, 3 * math.pi / 4, 5 * math.pi / 4, 7 * math.pi / 4))
+    return (f'<circle cx="{cx}" cy="{cy}" r="{r + 2.6}" fill="{CREAM}" stroke="{ENG}" stroke-width="0.6"/>'
+            f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="url(#glow)" stroke="{ENG}" stroke-width="0.7"/>'
+            f'<path d="M{cx - r},{cy}H{cx + r}M{cx},{cy - r}V{cy + r}" stroke="{WOOD}" stroke-width="2"/>'
+            f'<path d="{spokes}" stroke="{WOOD}" stroke-width="0.9"/><circle cx="{cx}" cy="{cy}" r="2.2" fill="{WOOD}"/>{dots}')
+
+
+def shutter(x, y, w, h):
+    slats = "".join(f"M{x + 1},{y + h * i / 5:.2f}h{w - 2}" for i in range(1, 5))
+    return (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="0.8" fill="{DOOR}" stroke="{ENG}" stroke-width="0.6"/>'
+            f'<path d="{slats}" stroke="{ENG}" stroke-width="0.35" fill="none"/>')
 
 
 def sq_win(cx, cy, w, h=None, panes=2):
     h = h or w
     bars = "".join(f"M{cx - w / 2 + w * i / panes},{cy - h / 2}v{h}" for i in range(1, panes))
-    return (f'<rect x="{cx - w / 2}" y="{cy - h / 2}" width="{w}" height="{h}" rx="2" fill="url(#glow)" stroke="{ENG}" stroke-width="0.7"/>'
-            f'<path d="{bars}M{cx - w / 2},{cy}h{w}" stroke="{WOOD}" stroke-width="2"/>')
+    out = ""
+    if panes == 2:                                                     # small windows get louvred shutters
+        sw = w * 0.27
+        out += shutter(cx - w / 2 - sw - 2.2, cy - h / 2, sw, h) + shutter(cx + w / 2 + 2.2, cy - h / 2, sw, h)
+    else:                                                              # shop windows get a row of sweets on display
+        out_l = "".join(f'<circle cx="{cx - w / 2 + w * (i + 0.5) / (panes * 2):.2f}" cy="{cy + h / 2 - 3.2}" r="2" fill="{CREAM if i % 2 else DOOR}" stroke="{ENG}" stroke-width="0.4"/>'
+                        for i in range(panes * 2))
+    out += (f'<rect x="{cx - w / 2 - 2}" y="{cy - h / 2 - 2}" width="{w + 4}" height="{h + 4}" rx="2.6" fill="{CREAM}" stroke="{ENG}" stroke-width="0.6"/>'
+            f'<rect x="{cx - w / 2}" y="{cy - h / 2}" width="{w}" height="{h}" rx="1.4" fill="url(#glow)" stroke="{ENG}" stroke-width="0.7"/>')
+    if panes != 2:
+        out += out_l
+    return out + f'<path d="{bars}M{cx - w / 2},{cy}h{w}" stroke="{WOOD}" stroke-width="2"/>' + sill(cx, cy + h / 2 + 1.2, w + 2)
 
 
 def arch_win(cx, cy, w, h):
-    return (f'<path d="M{cx - w / 2},{cy + h / 2}V{cy - h / 2 + w / 2}a{w / 2},{w / 2} 0 0,1 {w},0V{cy + h / 2}Z" fill="url(#glow)" stroke="{ENG}" stroke-width="0.7"/>'
-            f'<path d="M{cx},{cy - h / 2}V{cy + h / 2}M{cx - w / 2},{cy}h{w}" stroke="{WOOD}" stroke-width="2"/>')
+    d = f"M{cx - w / 2},{cy + h / 2}V{cy - h / 2 + w / 2}a{w / 2},{w / 2} 0 0,1 {w},0V{cy + h / 2}"
+    fan = "".join(f"M{cx},{cy - h / 2 + w / 2}L{cx + w / 2 * math.cos(a):.2f},{cy - h / 2 + w / 2 - w / 2 * math.sin(a):.2f}" for a in (math.pi / 4, math.pi / 2, 3 * math.pi / 4))
+    return (outlined(d, 3.4, "butt") + f'<path d="{d}Z" fill="url(#glow)" stroke="{ENG}" stroke-width="0.7"/>'
+            f'<path d="M{cx},{cy - h / 2 + w / 2}V{cy + h / 2}M{cx - w / 2},{cy - h / 2 + w / 2}h{w}M{cx - w / 2},{cy + h * 0.14}h{w}" stroke="{WOOD}" stroke-width="2"/>'
+            f'<path d="{fan}" stroke="{WOOD}" stroke-width="1"/>'
+            f'<path d="M{cx - 2.2},{cy - h / 2 - 3.4}h4.4l-0.9,4.2h-2.6Z" fill="{CREAM}" stroke="{ENG}" stroke-width="0.5"/>' + sill(cx, cy + h / 2 + 0.6, w + 2))
 
 
 def heart(cx, cy, s, fill="url(#glow)"):
@@ -62,9 +91,17 @@ def heart(cx, cy, s, fill="url(#glow)"):
 
 def door(cx, bottom, w, h):
     planks = "".join(f"M{cx - w / 2 + w * i / 4},{bottom - h + w * 0.42}V{bottom}" for i in (1, 2, 3))
-    return (f'<path d="M{cx - w / 2},{bottom}V{bottom - h + w / 2}a{w / 2},{w / 2} 0 0,1 {w},0V{bottom}Z" fill="{DOOR}" stroke="{ENG}" stroke-width="0.9"/>'
+    d = f"M{cx - w / 2},{bottom}V{bottom - h + w / 2}a{w / 2},{w / 2} 0 0,1 {w},0V{bottom}"
+    hinges = "".join(f"M{cx - w / 2},{y}h{w * 0.42}l2,-1.4m-2,1.4l2,1.4" for y in (bottom - h * 0.22, bottom - h * 0.6))
+    studs = "".join(f'<circle cx="{cx + (w / 2 + 2.9) * math.cos(a):.2f}" cy="{bottom - h + w / 2 - (w / 2 + 2.9) * math.sin(a):.2f}" r="0.7" fill="{ENG}"/>'
+                    for a in [math.pi * i / 8 for i in range(9)])
+    return (outlined(d, 5.2, "butt") + studs
+            + f'<path d="{d}Z" fill="{DOOR}" stroke="{ENG}" stroke-width="0.9"/>'
             f'<path d="{planks}" stroke="{ENG}" stroke-width="0.4" fill="none"/>'
-            f'<circle cx="{cx + w * 0.3}" cy="{bottom - h * 0.42}" r="1.3" fill="{ENG}"/>' + heart(cx, bottom - h * 0.68, 3.2, CREAM))
+            f'<path d="{hinges}" stroke="{ENG}" stroke-width="0.9" fill="none" stroke-linecap="round"/>'
+            f'<circle cx="{cx + w * 0.3}" cy="{bottom - h * 0.42}" r="1.5" fill="{CREAM}" stroke="{ENG}" stroke-width="0.5"/>'
+            + heart(cx, bottom - h * 0.74, 3.2, "url(#glow)")
+            + f'<rect x="{cx - w / 2 - 5}" y="{bottom - 2.6}" width="{w + 10}" height="2.6" rx="1" fill="{CREAM}" stroke="{ENG}" stroke-width="0.5"/>')
 
 
 def outlined(d, width, cap="round"):
@@ -98,8 +135,20 @@ def tree_d(cx, base, h, w=None):
     return "M" + "L".join(f"{x:.2f},{y:.2f}" for x, y in pts + left) + "Z"
 
 
+def tree_trim(cx, base, h, w=None):
+    """Engraved garlands, baubles and a star for a tree cut-out."""
+    w = w or h * 0.62
+    t, top = h * 0.86, base - h
+    out = ""
+    for f, y in ((0.45, 0.36), (0.72, 0.68), (1.0, 1.0)):
+        half, yy = w / 2 * f * 0.78, top + t * y - t * 0.07
+        out += f'<path d="M{cx - half:.2f},{yy - t * 0.05:.2f}Q{cx:.2f},{yy + t * 0.07:.2f} {cx + half:.2f},{yy - t * 0.05:.2f}" fill="none" stroke="{ENG}" stroke-width="0.6" stroke-dasharray="0.3 1.6" stroke-linecap="round"/>'
+        out += "".join(f'<circle cx="{cx + half * k:.2f}" cy="{yy + t * 0.045 * (1 - k * k) + 2.2:.2f}" r="{max(0.9, h * 0.022):.2f}" fill="{DOOR}" stroke="{ENG}" stroke-width="0.4"/>' for k in (-0.55, 0.05, 0.6))
+    return out + f'<path d="M{cx},{top + h * 0.03}l{h * 0.02},{h * 0.045}l{h * 0.045},{h * 0.012}l{-h * 0.035},{h * 0.03}l{h * 0.01},{h * 0.05}l{-h * 0.04},{-h * 0.027}l{-h * 0.04},{h * 0.027}l{h * 0.01},{-h * 0.05}l{-h * 0.035},{-h * 0.03}l{h * 0.045},{-h * 0.012}Z" fill="{DOOR}" stroke="{ENG}" stroke-width="0.4"/>'
+
+
 def tree(cx, base, h):
-    return f'<path d="{tree_d(cx, base, h)}" fill="{CREAM}" stroke="{ENG}" stroke-width="0.7" stroke-linejoin="round"/>'
+    return f'<path d="{tree_d(cx, base, h)}" fill="{CREAM}" stroke="{ENG}" stroke-width="0.7" stroke-linejoin="round"/>' + tree_trim(cx, base, h)
 
 
 def cane(x, base, h, flip=1):
@@ -140,24 +189,100 @@ def joints(xs, top, bottom):
     return out
 
 
-def gable_art(w, h, rise, decor=""):
-    return f"M0,{rise}L{w / 2},0L{w},{rise}V{rise + h}H0Z", joints((0, w - 3), rise, rise + h) + decor
+def texture(kind, w, y0, y1, x0=0.0):
+    """Engraved wall texture between y0 and y1: brick courses, lapped siding, fish-scale shingles or coursed stone."""
+    d, y, k = "", y0, 0
+    if kind == "brick":
+        while y < y1:
+            d += f"M{x0},{y:.2f}H{w}"
+            x = x0 + (6.5 if k % 2 else 0)
+            while x < w:
+                d += f"M{x:.2f},{y:.2f}v{min(4.6, y1 - y):.2f}"
+                x += 13
+            y += 4.6; k += 1
+        return f'<path d="{d}" fill="none" stroke="{ENG}" stroke-width="0.4" opacity="0.62"/>'
+    if kind == "siding":
+        nails = ""
+        while y < y1:
+            d += f"M{x0},{y:.2f}H{w}"
+            nails += "".join(f'<circle cx="{x:.1f}" cy="{y + 1.5:.2f}" r="0.35"/>' for x in range(int(x0) + 14 + (9 if k % 2 else 0), int(w) - 6, 22))
+            y += 5.6; k += 1
+        return f'<path d="{d}" fill="none" stroke="{ENG}" stroke-width="0.55" opacity="0.6"/><g fill="{ENG}" opacity="0.6">{nails}</g>'
+    if kind == "scales":
+        sw = 7.0
+        while y < y1 + 4:
+            d += f"M{x0 - sw / 2 * (k % 2):.2f},{y:.2f}" + f"a{sw / 2},{sw * 0.5} 0 0,0 {sw},0" * (int((w - x0) / sw) + 2)
+            y += 4.4; k += 1
+        return f'<path d="{d}" fill="none" stroke="{ENG}" stroke-width="0.4" opacity="0.62"/>'
+    if kind == "stone":
+        widths = (17, 11, 14, 20, 12, 16)
+        while y < y1:
+            d += f"M{x0},{y:.2f}H{w}"
+            x, i = x0 - (7 if k % 2 else 0), k * 2
+            while x < w:
+                x += widths[i % 6]; i += 1
+                d += f"M{x:.2f},{y:.2f}v{min(7.2, y1 - y):.2f}"
+            y += 7.2; k += 1
+        return f'<path d="{d}" fill="none" stroke="{ENG}" stroke-width="0.45" opacity="0.6" stroke-linecap="round"/>'
+    return ""
 
 
-def rect_art(w, h, decor=""):
-    return f"M0,0H{w}V{h}H0Z", joints((0, w - 3), 0, h) + decor
+def clipped(outline, inner):
+    _uid[0] += 1
+    return f'<clipPath id="c{_uid[0]}"><path d="{outline}"/></clipPath><g clip-path="url(#c{_uid[0]})">{inner}</g>'
+
+
+def base_band(w, bottom):
+    """Skirting: a piped icing wave over a row of gumdrops."""
+    n = max(2, round((w - 12) / 9)); st = (w - 12) / n
+    wave = f"M6,{bottom - 8.2}" + f"q{st / 4:.2f},-2.6 {st / 2:.2f},0t{st / 2:.2f},0" * n
+    drops = "".join(f'<path d="M{6 + st * i + st / 2 - 2.5:.2f},{bottom}a2.5,3.6 0 0,1 5,0Z" fill="{CREAM if i % 2 else DOOR}" stroke="{ENG}" stroke-width="0.45"/>' for i in range(n))
+    return outlined(wave, 1.3) + drops
+
+
+def swag(w, y, lights=False):
+    """Piped icing swags under the eaves, or a string of lights."""
+    n = max(2, round((w - 10) / 14)); st = (w - 10) / n
+    d = f"M5,{y}" + f"q{st / 2:.2f},{5.5 if lights else 6.5} {st:.2f},0" * n
+    if lights:
+        bulbs = "".join(f'<path d="M{5 + st * (i + f):.2f},{y + (2.1 if f != 0.5 else 2.8):.2f}v1q-1.5,1.6 0,3.4q1.5,-1.8 0,-3.4" fill="{CREAM if (2 * i + (f > 0.4)) % 2 else "url(#glow)"}" stroke="{ENG}" stroke-width="0.4"/>'
+                        for i in range(n) for f in (0.25, 0.5, 0.75))
+        return f'<path d="{d}" fill="none" stroke="{ENG}" stroke-width="0.5"/>' + bulbs
+    beads = "".join(f'<circle cx="{5 + st * i:.2f}" cy="{y}" r="1.5" fill="{CREAM}" stroke="{ENG}" stroke-width="0.45"/>' for i in range(n + 1))
+    return outlined(d, 1.2) + beads
+
+
+def gable_art(w, h, rise, decor="", tex="brick", top="scales"):
+    o = f"M0,{rise}L{w / 2},0L{w},{rise}V{rise + h}H0Z"
+    inner = clipped(o, texture(top, w, 0, rise - 1) + texture(tex, w, rise + 1, rise + h))
+    band = f'<rect x="0" y="{rise - 1.6}" width="{w}" height="3.2" fill="{DOOR}" stroke="{ENG}" stroke-width="0.45"/>'
+    return o, inner + band + swag(w, rise + 2.4) + base_band(w, rise + h) + joints((0, w - 3), rise, rise + h) + decor
+
+
+def rect_art(w, h, decor="", tex="brick", lights=True):
+    o = f"M0,0H{w}V{h}H0Z"
+    return o, clipped(o, texture(tex, w, 0, h)) + swag(w, 2.2, lights) + base_band(w, h) + joints((0, w - 3), 0, h) + decor
 
 
 def roof_art(L, S):
     n = max(1, round(L / 9)); sw = L / n
-    outline = f"M0,0H{L}V{S}" + f"a{sw / 2},{sw / 2} 0 0,1 {-sw},0" * n + "Z"
+    scallops = f"a{sw / 2},{sw / 2} 0 0,1 {-sw},0" * n
+    outline = f"M0,0H{L}V{S}" + scallops + "Z"
     _uid[0] += 1
-    rows, y, k = "", 9.0, 0
+    rows, dots, y, k = "", "", 9.0, 0
     while y < S - 2:
         rows += f"M{-sw / 2 * (k % 2)},{y}" + f"a{sw / 2},{sw * 0.42} 0 0,0 {sw},0" * (n + 1)
+        if k % 2 == 0:                                                 # a candy button on every other course
+            dots += "".join(f'<circle cx="{sw * (i + 0.5):.2f}" cy="{y - 3.6:.2f}" r="0.95"/>' for i in range(n))
+        else:
+            rows += "".join(f"M{sw * i:.2f},{y - 5:.2f}v3.2" for i in range(1, n))
         y += 9; k += 1
+    nr = max(2, round(L / 11)); rs = L / nr
+    ridge = f"M0,0H{L}V4.2" + f"q{-rs / 4:.2f},3.4 {-rs / 2:.2f},0.6t{-rs / 2:.2f},-0.6" * nr + "Z"
     inner = (f'<clipPath id="c{_uid[0]}"><rect width="{L}" height="{S + 5}"/></clipPath>'
-             f'<path d="{rows}" clip-path="url(#c{_uid[0]})" fill="none" stroke="{ENG}" stroke-width="0.6"/>')
+             f'<g clip-path="url(#c{_uid[0]})"><path d="{rows}" fill="none" stroke="{ENG}" stroke-width="0.6"/><g fill="{CREAM}" stroke="{ENG}" stroke-width="0.35">{dots}</g></g>'
+             f'<path d="M{L},{S}{scallops}" fill="none" stroke="{CREAM}" stroke-width="1.5" stroke-linecap="round"/>'
+             f'<path d="{ridge}" fill="{CREAM}" stroke="{ENG}" stroke-width="0.5" stroke-linejoin="round"/>')
     return outline, inner
 
 
@@ -184,7 +309,10 @@ def man_art(h):
            f'<g fill="{DOOR}" stroke="{DOOR}" stroke-width="0">{shapes} stroke="{DOOR}"/></g>')
     out += (f'<circle cx="{11.5 * k}" cy="{7 * k}" r="{0.9 * k}" fill="{ENG}"/><circle cx="{16.5 * k}" cy="{7 * k}" r="{0.9 * k}" fill="{ENG}"/>'
             f'<path d="M{11 * k},{10 * k}q{3 * k},{2.6 * k} {6 * k},0" stroke="{CREAM}" stroke-width="{0.9 * k}" fill="none"/>'
-            f'<circle cx="{14 * k}" cy="{18 * k}" r="{1.1 * k}" fill="{CREAM}"/><circle cx="{14 * k}" cy="{23 * k}" r="{1.1 * k}" fill="{CREAM}"/>')
+            f'<circle cx="{14 * k}" cy="{19.5 * k}" r="{1.1 * k}" fill="{CREAM}"/><circle cx="{14 * k}" cy="{24 * k}" r="{1.1 * k}" fill="{CREAM}"/>'
+            f'<path d="M{14 * k},{15 * k}l{-3 * k},{-1.6 * k}v{3.2 * k}l{6 * k},{-3.2 * k}v{3.2 * k}Z" fill="{CREAM}"/>'
+            + "".join(f'<path d="M{x * k},{y * k}q{1.2 * k},{-1.4 * k} {2.4 * k},0t{2.4 * k},0" stroke="{CREAM}" stroke-width="{0.9 * k}" fill="none" stroke-linecap="round" transform="rotate({r} {x * k} {y * k})"/>'
+                      for x, y, r in ((2.2, 19.6, 58), (21.6, 23.2, -58), (6.6, 38.6, 8), (16.6, 39.2, -8))))
     return out
 
 
@@ -219,7 +347,8 @@ class Scene:
         return min(xs), min(ys), max(xs), max(ys)
 
 
-def house(sc, x0, y0, z0, w, d, h, ridge="y", pitch=45, front="", side="", ov=9, ove=10, ov_left=None, chimney=None, trim=True):
+def house(sc, x0, y0, z0, w, d, h, ridge="y", pitch=45, front="", side="", ov=9, ove=10, ov_left=None, chimney=None, trim=True,
+          tex="brick", top="scales"):
     """One box module. ridge 'y' = gable faces front, 'x' = gable faces right, None = flat top (to stack on)."""
     parts, p = [], math.radians(pitch)
     span = w if ridge == "y" else d
@@ -227,11 +356,11 @@ def house(sc, x0, y0, z0, w, d, h, ridge="y", pitch=45, front="", side="", ov=9,
     ztop = z0 + h + rise
     # right wall, then front wall
     if ridge == "x":
-        parts.append(sc.panel((x0 + w, y0, ztop), (0, 1, 0), (0, 0, -1), d, h + rise, gable_art(d, h, rise, side), (1, 0, 0)))
-        parts.append(sc.panel((x0, y0, z0 + h), (1, 0, 0), (0, 0, -1), w, h, rect_art(w, h, front), (0, -1, 0)))
+        parts.append(sc.panel((x0 + w, y0, ztop), (0, 1, 0), (0, 0, -1), d, h + rise, gable_art(d, h, rise, side, tex, top), (1, 0, 0)))
+        parts.append(sc.panel((x0, y0, z0 + h), (1, 0, 0), (0, 0, -1), w, h, rect_art(w, h, front, tex, lights=False), (0, -1, 0)))
     else:
-        parts.append(sc.panel((x0 + w, y0, z0 + h), (0, 1, 0), (0, 0, -1), d, h, rect_art(d, h, side), (1, 0, 0)))
-        art = gable_art(w, h, rise, front) if ridge else rect_art(w, h, front)
+        parts.append(sc.panel((x0 + w, y0, z0 + h), (0, 1, 0), (0, 0, -1), d, h, rect_art(d, h, side, tex), (1, 0, 0)))
+        art = gable_art(w, h, rise, front, tex, top) if ridge else rect_art(w, h, front, tex, lights=False)
         parts.append(sc.panel((x0, y0, ztop), (1, 0, 0), (0, 0, -1), w, h + rise, art, (0, -1, 0)))
     if ridge is None:
         parts.append(sc.poly([(x0, y0, ztop), (x0 + w, y0, ztop), (x0 + w, y0 + d, ztop), (x0, y0 + d, ztop)], (0, 0, 1)))
@@ -260,27 +389,46 @@ def house(sc, x0, y0, z0, w, d, h, ridge="y", pitch=45, front="", side="", ov=9,
         cx0, cy0, cw, cd, ch = chimney
         cx1, cy1 = cx0 + cw, cy0 + cd
         zt = max(zr(cx0, cy0), zr(cx1, cy1), zr(cx0, cy1)) + ch
-        parts.append(sc.poly([(cx1, cy0, zr(cx1, cy0)), (cx1, cy0, zt), (cx1, cy1, zt), (cx1, cy1, zr(cx1, cy1))], (1, 0, 0)))
-        parts.append(sc.poly([(cx0, cy0, zr(cx0, cy0)), (cx0, cy0, zt), (cx1, cy0, zt), (cx1, cy0, zr(cx1, cy0))], (0, -1, 0)))
+        def stack(wd, za, zb):                                         # brick courses with an icing cap that drips
+            o = f"M0,0H{wd}V{zt - zb:.2f}L0,{zt - za:.2f}Z"
+            cap = f"M0,0H{wd}V3.4" + "".join(f"q{-wd / 6:.2f},{dz} {-wd / 3:.2f},0" for dz in (3.2, 6.4, 2.4)) + "Z"
+            return o, clipped(o, texture("brick", wd, 0, zt - min(za, zb))) + f'<path d="{cap}" fill="{CREAM}" stroke="{ENG}" stroke-width="0.45" stroke-linejoin="round"/>'
+        parts.append(sc.panel((cx1, cy0, zt), (0, 1, 0), (0, 0, -1), cd, zt - min(zr(cx1, cy0), zr(cx1, cy1)), stack(cd, zr(cx1, cy0), zr(cx1, cy1)), (1, 0, 0)))
+        parts.append(sc.panel((cx0, cy0, zt), (1, 0, 0), (0, 0, -1), cw, zt - min(zr(cx0, cy0), zr(cx1, cy0)), stack(cw, zr(cx0, cy0), zr(cx1, cy0)), (0, -1, 0)))
         e = 2.5
         parts.append(sc.poly([(cx0 - e, cy0 - e, zt), (cx1 + e, cy0 - e, zt), (cx1 + e, cy1 + e, zt), (cx0 - e, cy1 + e, zt)], (0, 0, 1), CREAM))
     sc.add((x0 + w / 2, y0 + d / 2, z0 + h / 2), parts)
 
 
-def plate(sc, x0, y0, w, d, tab=False, socket=False):
+def plate(sc, x0, y0, w, d, tab=False, socket=False, path=None):
+    """Base plate. path = (x, depth) in plate coordinates: cobbles engraved from the front edge to a door."""
     r = 8
     o = f"M{r},0H{w - r}Q{w},0 {w},{r}"
     if tab:
         o += f"V{d / 2 - 7}h5c-4,-9 14,-9 10,0c4,5 4,9 0,14c4,9 -14,9 -10,0h-5"
     o += f"V{d - r}Q{w},{d} {w - r},{d}H{r}Q0,{d} 0,{d - r}"
     o += f"V{r}Q0,0 {r},0Z"
-    sc.groups.append((1e9 - x0, sc.panel((x0, y0, 0), (1, 0, 0), (0, 1, 0), w, d, (o, ""), (0, 0, 1), "#f3e3c3")
+    inner = f'<rect x="4" y="4" width="{w - 8}" height="{d - 8}" rx="5" fill="none" stroke="{ENG}" stroke-width="0.45" stroke-dasharray="0.4 2.4" stroke-linecap="round" opacity="0.7"/>'
+    if path:
+        px, pd = path
+        y, k = 7.0, 0
+        while y < pd - 4:
+            for dx in ((-8.5, 0, 8.5) if k % 2 else (-4.2, 4.2)):
+                inner += f'<ellipse cx="{px + dx:.1f}" cy="{y:.1f}" rx="3.6" ry="2.5" fill="#e6d2ad" stroke="{ENG}" stroke-width="0.45" opacity="0.85"/>'
+            y += 6.2; k += 1
+    flakes = ""
+    for i in range(int(w * d / 900)):                                  # a scatter of engraved snow
+        fx, fy = 10 + (i * 53.7) % (w - 20), 8 + (i * 31.3 + (i % 3) * 17) % 22
+        if not path or abs(fx - path[0]) > 16:
+            flakes += "".join(f"M{fx + 2.2 * math.cos(a):.2f},{fy + 2.2 * math.sin(a):.2f}L{fx - 2.2 * math.cos(a):.2f},{fy - 2.2 * math.sin(a):.2f}" for a in (0, math.pi / 3, 2 * math.pi / 3))
+    inner += f'<path d="{flakes}" stroke="{ENG}" stroke-width="0.4" stroke-linecap="round" opacity="0.6"/>'
+    sc.groups.append((1e9 - x0, sc.panel((x0, y0, 0), (1, 0, 0), (0, 1, 0), w, d, (o, inner), (0, 0, 1), "#f3e3c3")
                       + sc.poly([(x0 + r, y0, 0), (x0 + w - r, y0, 0), (x0 + w - r, y0, -3), (x0 + r, y0, -3)], (0, -1, 0), "#d9bd8c")))
 
 
 def tree_prop(sc, x, y, h):
     w = h * 0.62
-    art = (tree_d(w / 2, h, h), "")
+    art = (tree_d(w / 2, h, h), tree_trim(w / 2, h, h))
     sc.add((x, y, h / 2), [sc.panel((x, y - w / 2, h), (0, 1, 0), (0, 0, -1), w, h, art, (1, 0, 0), CREAM),
                            sc.panel((x - w / 2, y, h), (1, 0, 0), (0, 0, -1), w, h, art, (0, -1, 0), CREAM)])
 
@@ -312,7 +460,7 @@ def awning(sc, x0, y0, z, w, out=26, drop=10):
 # ---------------------------------------------------------------- configurations
 def cfg_starter():
     s = Scene(); w, d, h = 120, 95, 60; r = w / 2
-    plate(s, -18, -30, w + 36, d + 48)
+    plate(s, -18, -30, w + 36, d + 48, path=(78, 30))
     f = (round_win(27, r + 30, 12) + round_win(93, r + 30, 12) + sq_win(60, r + 18, 20, 20) + tree(60, r + h, 44)
          + snowflake(60, r - 22, 15) + cane(11, r + h, 30, 1) + cane(109, r + h, 30, -1))
     house(s, 0, 0, 0, w, d, h, "y", front=f, side=sq_win(28, 28, 20) + sq_win(67, 28, 20))
@@ -321,37 +469,37 @@ def cfg_starter():
 
 def cfg_wing():
     s = Scene(); w, d, h = 120, 95, 60; r = w / 2
-    plate(s, -18, -30, w + 70 + 40, d + 48)
+    plate(s, -18, -30, w + 70 + 40, d + 48, path=(78, 30))
     f = door(60, r + h, 24, 42) + arch_win(25, r + 28, 18, 28) + arch_win(95, r + 28, 18, 28) + wreath(60, r - 20, 11)
     house(s, 0, 0, 0, w, d, h, "y", front=f, side=sq_win(72, 26, 18), chimney=(84, 55, 16, 16, 20))
     wr = 30
-    house(s, w, 12, 0, 70, 60, 42, "x", front=sq_win(35, 22, 30, 20, 3), side=round_win(30, wr + 22, 10) + star(30, wr - 9, 7), ov_left=0)
+    house(s, w, 12, 0, 70, 60, 42, "x", front=sq_win(35, 22, 30, 20, 3), side=round_win(30, wr + 22, 10) + star(30, wr - 9, 7), ov_left=0, tex="siding")
     return s, "2 · Cottage + side wing", "Core + wing + chimney"
 
 
 def cfg_two_storey():
     s = Scene(); w, d = 110, 90; r = w / 2
-    plate(s, -18, -30, w + 36, d + 48)
+    plate(s, -18, -30, w + 36, d + 48, path=(73, 30))
     house(s, 0, 0, 0, w, d, 58, None, front=door(55, 58, 24, 42) + sq_win(22, 26, 20) + sq_win(88, 26, 20),
           side=sq_win(25, 26, 18) + sq_win(65, 26, 18))
     f = arch_win(30, r + 26, 16, 26) + arch_win(80, r + 26, 16, 26) + heart(55, r + 20, 9) + snowflake(55, r - 20, 14)
-    house(s, 0, 0, 58, w, d, 48, "y", front=f, side=round_win(45, 24, 10), chimney=(78, 50, 15, 15, 20))
+    house(s, 0, 0, 58, w, d, 48, "y", front=f, side=round_win(45, 24, 10), chimney=(78, 50, 15, 15, 20), tex="siding")
     return s, "3 · Two-storey townhouse", "Storey block + core roof"
 
 
 def cfg_shop():
     s = Scene(); w, d, h = 150, 90, 64; r = d / 2
-    plate(s, -18, -44, w + 40, d + 62)
+    plate(s, -18, -44, w + 40, d + 62, path=(48, 44))
     f = door(30, h, 24, 44) + sq_win(98, 36, 72, 30, 4) + plaque(98, 11, "SWEETS")
-    house(s, 0, 0, 0, w, d, h, "x", front=f, side=round_win(45, r + 28, 12) + star(45, r - 16, 9), chimney=(40, 14, 15, 15, 20))
+    house(s, 0, 0, 0, w, d, h, "x", front=f, side=round_win(45, r + 28, 12) + star(45, r - 16, 9), chimney=(40, 14, 15, 15, 20), tex="siding")
     awning(s, 60, 0, 60, 78)
     return s, "4 · Sweet shop", "Wide block turned sideways + awning"
 
 
 def cfg_tower():
     s = Scene(); w = d = 82; r = w / 2 * math.tan(math.radians(58))
-    plate(s, -18, -30, w + 36, d + 48)
-    house(s, 0, 0, 0, w, d, 56, None, front=door(41, 56, 24, 42) + cane(11, 56, 28, 1) + cane(71, 56, 28, -1), side=sq_win(41, 26, 20))
+    plate(s, -18, -30, w + 36, d + 48, path=(59, 30))
+    house(s, 0, 0, 0, w, d, 56, None, front=door(41, 56, 24, 42) + cane(11, 56, 28, 1) + cane(71, 56, 28, -1), side=sq_win(41, 26, 20), tex="stone")
     house(s, 0, 0, 56, w, d, 56, None, front=arch_win(24, 28, 16, 28) + arch_win(58, 28, 16, 28), side=arch_win(41, 28, 16, 28))
     house(s, 0, 0, 112, w, d, 30, "y", pitch=58, front=clock(41, r + 2, 15) + star(41, r - 32, 8), side=round_win(41, 15, 9))
     return s, "5 · Clock tower", "Three blocks stacked + steep roof"
@@ -359,17 +507,17 @@ def cfg_tower():
 
 def cfg_village():
     s = Scene()
-    plate(s, -20, -60, 170, 185, tab=True); plate(s, 150, -60, 170, 185, tab=True); plate(s, 320, -60, 190, 185)
+    plate(s, -20, -60, 170, 185, tab=True, path=(80, 60)); plate(s, 150, -60, 170, 185, tab=True, path=(80, 60)); plate(s, 320, -60, 190, 185, path=(56, 65))
     w, d, h = 110, 90, 56; r = w / 2
     f = round_win(27, r + 28, 11) + round_win(83, r + 28, 11) + door(55, r + h, 22, 38) + snowflake(55, r - 20, 13)
     house(s, 5, 0, 0, w, d, h, "y", front=f, side=sq_win(45, 26, 18), chimney=(76, 50, 14, 14, 18))
     w2 = 100; r2 = w2 / 2
     house(s, 180, 0, 0, w2, d, 56, None, front=door(50, 56, 22, 40) + sq_win(20, 26, 18) + sq_win(80, 26, 18), side=sq_win(45, 26, 18))
     house(s, 180, 0, 56, w2, d, 46, "y", front=arch_win(28, r2 + 24, 15, 24) + arch_win(72, r2 + 24, 15, 24) + wreath(50, r2 - 18, 10),
-          side=round_win(45, 23, 9))
+          side=round_win(45, 23, 9), tex="siding")
     w3, d3 = 120, 80; r3 = d3 / 2
     house(s, 350, 5, 0, w3, d3, 54, "x", front=door(26, 54, 22, 40) + sq_win(78, 28, 56, 26, 3),
-          side=heart(40, r3 + 24, 10) + star(40, r3 - 14, 8))
+          side=heart(40, r3 + 24, 10) + star(40, r3 - 14, 8), tex="stone")
     tree_prop(s, 135, -28, 62); tree_prop(s, 305, -34, 78); tree_prop(s, 322, 60, 50); tree_prop(s, 492, -20, 56)
     man_prop(s, 30, -38); man_prop(s, 232, -40, 38); man_prop(s, 258, -40, 30); man_prop(s, 410, -36)
     fence(s, 40, -54, 80); fence(s, 360, -54, 110)
