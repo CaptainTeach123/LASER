@@ -3,10 +3,13 @@
 Outputs a single-layer engrave vector (mid tone as fine hatching) and a 3-level bitmap.
 Slate engraves light, so engraved = the light parts of the picture.
 """
+import math
 import os
 import cv2
 import numpy as np
 from PIL import Image
+from fontTools.pens.recordingPen import RecordingPen
+from fontTools.ttLib import TTFont
 from make_gck_vector import trace, save, OUT, SIZE_MM
 from make_gck_bold import simulate
 
@@ -15,6 +18,72 @@ UP = 2                       # 5760 px across: about 60 px per mm
 HATCH_MM, LINE_MM = 0.45, 0.22
 SLIVER_MM, KEYLINE_MM = 0.75, 0.13
 SIGN = (2250, 2785, 1100, 1780)   # x0, x1, y0, y1 of the sign panel in the redraw, px
+
+
+# Lettering is set fresh from a real font instead of using the redraw's hand-drawn letters.
+# (text, centre x, baseline y, cap height, max width, angle) in redraw pixels; angle 90 reads top to bottom.
+FONT = "/usr/share/fonts/opentype/inter/Inter-Bold.otf"
+SIGN_TEXT = [("GARDEN CITY", 2512, 1531, 50, 470, 0), ("REGIONAL AIRPORT", 2512, 1592, 36, 470, 0), ("GCK", 2512, 1666, 44, 200, 0)]
+BANNER_TEXT = [("DEPARTURES", 2075, 1540, 48, 392, 90), ("ARRIVALS", 346, 1542, 48, 380, 90)]
+SIGN_BOX = (2262, 2770, 1468, 1680)                           # x0, x1, y0, y1 wiped to solid light
+BANNER_BOXES = [(2066, 2131, 1330, 1748), (334, 402, 1338, 1742)]   # wiped to dark
+DASH = (2512, 1650, 62, 7, 150)                                # centre x, y, length, thickness, offset of the GCK dashes
+
+_f = TTFont(FONT)
+_gs, _cmap, _upm, _cap = _f.getGlyphSet(), _f.getBestCmap(), _f["head"].unitsPerEm, _f["OS/2"].sCapHeight
+
+
+def set_text(s, cx, base, cap, maxw, angle, tracking=0.04):
+    """One line of text. Returns (SVG path in mm, list of flattened contours in redraw px)."""
+    k = cap / _cap
+    width = sum(_gs[_cmap[ord(c)]].width + tracking * _upm for c in s) * k
+    if width > maxw:
+        k *= maxw / width; width = maxw
+    a = math.radians(angle); cs, sn = math.cos(a), math.sin(a)
+    T = lambda u, v: (cx + u * cs + v * sn, base + u * sn - v * cs) if angle == 0 else (cx + v, base + u)
+    mm = SIZE_MM / 2880
+    pos, d, polys = -width / 2, [], []
+    for c in s:
+        g = _gs[_cmap[ord(c)]]
+        pen = RecordingPen(); g.draw(pen)
+        cur, start, poly = None, None, []
+        for op, args in pen.value:
+            pts = [T(pos + x * k, y * k) for x, y in args]
+            if op == "moveTo":
+                cur = start = pts[0]; poly = [cur]
+                d.append(f"M{cur[0] * mm:.3f},{cur[1] * mm:.3f}")
+            elif op == "lineTo":
+                cur = pts[0]; poly.append(cur)
+                d.append(f"L{cur[0] * mm:.3f},{cur[1] * mm:.3f}")
+            elif op == "curveTo":
+                p0, (p1, p2, p3) = cur, pts
+                for i in range(1, 13):
+                    t = i / 12; m = 1 - t
+                    poly.append(tuple(m ** 3 * p0[j] + 3 * m * m * t * p1[j] + 3 * m * t * t * p2[j] + t ** 3 * p3[j] for j in (0, 1)))
+                cur = p3
+                d.append("C" + " ".join(f"{x * mm:.3f},{y * mm:.3f}" for x, y in pts))
+            else:
+                d.append("Z"); polys.append(poly)
+        pos += (g.width + tracking * _upm) * k
+    return "".join(d), polys
+
+
+def lettering():
+    sign = [set_text(*t) for t in SIGN_TEXT]
+    cx, cy, ln, th, off = DASH
+    mm = SIZE_MM / 2880
+    for sx in (-1, 1):
+        x0, x1 = cx + sx * off - ln / 2, cx + sx * off + ln / 2
+        r = [(x0, cy - th / 2), (x1, cy - th / 2), (x1, cy + th / 2), (x0, cy + th / 2)]
+        sign.append(("M" + "L".join(f"{x * mm:.3f},{y * mm:.3f}" for x, y in r) + "Z", [r]))
+    banner = [set_text(*t) for t in BANNER_TEXT]
+    return sign, banner
+
+
+def fill(shape, polys):
+    m = np.zeros(shape, "uint8")
+    cv2.fillPoly(m, [np.round(np.array(p) * UP * 16).astype(np.int32) for p in polys], 1, lineType=cv2.LINE_8, shift=4)
+    return m.astype(bool)
 
 
 def levels():
@@ -26,6 +95,11 @@ def levels():
     x0, x1, y0, y1 = (v * UP for v in SIGN)
     panel = lvl[y0:y1, x0:x1]
     panel[panel == 1] = 2
+    x0, x1, y0, y1 = (v * UP for v in SIGN_BOX)
+    lvl[y0:y1, x0:x1] = 2                               # old sign lettering out
+    for box in BANNER_BOXES:
+        x0, x1, y0, y1 = (v * UP for v in box)
+        lvl[y0:y1, x0:x1] = 0                           # old banner lettering out
     ppm = lvl.shape[0] / SIZE_MM
     disc = lambda mm: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * int(mm * ppm) + 1,) * 2)
     grey, white = (lvl == 1).astype("uint8"), (lvl == 2).astype("uint8")
@@ -46,7 +120,14 @@ def main():
     period, width = HATCH_MM / k * 1.4142, LINE_MM / k * 1.4142
     hatch = ((xx + yy) % period) < width
     engrave = (lvl == 2) | ((lvl == 1) & hatch)
-    save("gck_airport_redraw.svg", [("engrave", "#000000", trace(engrave, k, min_mm=0.15, eps=1.0))])
+    # true vector lettering: on the light sign it punches out (even-odd), on the dark banners it adds
+    sign, banner = lettering()
+    text_d = "".join(d for d, _ in sign + banner)
+    save("gck_airport_redraw.svg", [("engrave", "#000000", trace(engrave, k, min_mm=0.15, eps=1.0) + text_d)])
+    sign_m = fill(lvl.shape, [p for _, ps in sign for p in ps])
+    banner_m = fill(lvl.shape, [p for _, ps in banner for p in ps])
+    lvl[sign_m] = 0; lvl[banner_m] = 2
+    engrave = (engrave & ~sign_m) | banner_m
     px = 2400
     small = cv2.resize(lvl, (px, px), interpolation=cv2.INTER_NEAREST)
     dpi = px / (SIZE_MM / 25.4)
