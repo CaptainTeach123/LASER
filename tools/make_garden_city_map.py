@@ -17,7 +17,9 @@ OUT = os.path.join(ROOT, "coasters", "garden_city_map")
 SIZE, C = 100.0, 50.0
 LAT0, LON0 = 37.9712, -100.8700
 SPAN_M = 8000.0                      # ground distance across the map circle
-R_MAP = 31.0
+DIAMETER = 86.0                      # outside diameter of the seal; line widths stay the same at any size
+K = DIAMETER / 94.0                  # the layout below was drawn at 94 mm
+R_MAP = 31.0 * K
 SERIF = "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf"
 ITALIC = "/usr/share/fonts/truetype/liberation/LiberationSerif-Italic.ttf"
 
@@ -143,7 +145,7 @@ def ring(r_out, r_in):
     return Point(C, C).buffer(r_out, resolution=96).difference(Point(C, C).buffer(r_in, resolution=96))
 
 
-def star(angle_deg, r, big=2.3, small=0.62):
+def star(angle_deg, r, big=2.3 * K, small=0.62):
     a = math.radians(angle_deg)
     cx, cy = C + r * math.cos(a), C - r * math.sin(a)
     return Polygon([(cx + (big if i % 2 == 0 else small) * math.cos(i * math.pi / 4),
@@ -181,15 +183,16 @@ def main():
     roads = unary_union([roads, water])
 
     # north arrow in the open ground south of the river
-    nx, ny = C - 15.0, C + 20.0
+    nx, ny = C - 15.0 * K, C + 20.0 * K
     arrow = Polygon([(nx, ny - 2.2), (nx + 1.15, ny + 1.5), (nx, ny + 0.7), (nx - 1.15, ny + 1.5)])
     n_d, _ = line_text(serif, "N", nx, ny - 2.9, 2.1)
     roads = roads.difference(arrow.buffer(0.7)).difference(Point(nx, ny - 3.9).buffer(2.0))
 
-    frame = unary_union([ring(47.0, 46.3), ring(45.5, 45.1), ring(33.2, 32.6), ring(31.95, 31.6),
-                         star(162, 39.3), star(18, 39.3), arrow])
-    top_d, top_a = arc_text(serif, "GARDEN CITY, KS", 36.7, 5.4, tracking=0.05, top=True)
-    bot_d, bot_a = arc_text(serif, "NEIGHBORHOOD & DEVELOPMENT SERVICES", 41.2, 3.4, tracking=0.02, top=False)
+    rk = lambda r, w: ring(r * K, r * K - w)                           # radius scales, line width does not
+    frame = unary_union([rk(47.0, 0.7), rk(45.5, 0.4), rk(33.2, 0.6), rk(31.95, 0.35),
+                         star(162, 39.3 * K), star(18, 39.3 * K), arrow])
+    top_d, top_a = arc_text(serif, "GARDEN CITY, KS", 36.7 * K, 5.4 * K, tracking=0.05, top=True)
+    bot_d, bot_a = arc_text(serif, "NEIGHBORHOOD & DEVELOPMENT SERVICES", 41.2 * K, 3.4 * K, tracking=0.02, top=False)
     print(f"top text spans +/-{top_a:.1f} deg, bottom text +/-{bot_a:.1f} deg")
     mc.write_svg(os.path.join(OUT, "garden_city_map_slate.svg"), SIZE, SIZE,
                  mc.poly_d(roads) + mc.poly_d(frame), top_d + bot_d + n_d, None)
