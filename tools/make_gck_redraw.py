@@ -25,6 +25,9 @@ CEILING_END = [(2145, 1090), (2792, 1090), (2252, 1234), (2145, 1240)]   # ceili
 CEILINGS = [[(1296, 1088), (2800, 1088), (2800, 1256), (1296, 1256)],  # flat canopy underside
             [(757, 1433), (1300, 1090), (1300, 1236), (884, 1470)],    # sloped canopy underside, to its lower tip
             [(422, 1436), (758, 1434), (884, 1470), (872, 1480), (470, 1480), (440, 1452)]]  # soffit by ARRIVALS
+# the real building has ONE straight row of downlights along the sloped soffit (photo), not the redraw's two rows
+SLOPE_LAMPS = [(x, 1402 - 0.5975 * (x - 900)) for x in (930, 1010, 1090, 1170, 1250)]
+SLOPE_LAMP = (17, 10, -31)                     # semi-axes px, angle
 LAMP_GROW_MM, LAMP_RING_MM = 0.08, 0.17       # light fittings: a little larger, with one thin dark outline
 
 
@@ -128,6 +131,12 @@ def levels(sliver_mm=SLIVER_MM, keyline_mm=KEYLINE_MM, min_gap_mm=0.0):
         else:
             glints[sl] |= comp
     lamps = cv2.morphologyEx(lamps, cv2.MORPH_CLOSE, kk)
+    slope = cv2.erode(poly(CEILINGS[1]).astype("uint8"), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (16 * UP + 1,) * 2)) == 1
+    lvl[slope] = 1                                      # drawn fittings out, plain ceiling
+    lamps[slope] = 0
+    a, b, ang = SLOPE_LAMP
+    for x, y in SLOPE_LAMPS:
+        cv2.ellipse(lamps, (int(x * UP), int(y * UP)), (a * UP, b * UP), ang, 0, 360, 1, -1)
     lvl[(cv2.dilate(glints, kk) == 1) & ceiling & (lamps == 0)] = 1      # stray highlights: plain ceiling
     solid = cv2.morphologyEx((lvl >= 1).astype("uint8"), cv2.MORPH_CLOSE, kk) == 1
     # the sign panel goes solid light so its dark lettering stays readable (only the panel, not the ceiling above it)
