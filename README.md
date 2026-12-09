@@ -149,6 +149,8 @@ The `_wide` versions (8-up 504.4 x 276.2 mm, 4-up, 1-up) have a 30 mm outer bord
 `coasters/garden_city_map/garden_city_map_slate.svg` - 100 mm, engrave only, one black layer. Drawn to slate limits (no line under 0.28 mm,
 no dark gap under 0.26 mm, parks solid, no field hatching, 8 km across). Real OpenStreetMap streets
 (`data/garden_city_osm.json.gz`), lettering on arcs converted to paths. Built by `tools/make_garden_city_map.py`.
+`garden_city_map_full_slate.svg` is the same city as an edge-to-edge street map with no lettering: 96 mm square,
+7.8 km across, bold solid main roads over a fine street grid, dashed railway.
 Map data (c) OpenStreetMap contributors.
 
 ### Garden City airport without hatching

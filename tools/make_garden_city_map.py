@@ -167,5 +167,43 @@ def main():
                  mc.poly_d(roads) + mc.poly_d(frame), top_d + bot_d + n_d, None)
 
 
+# --- edge-to-edge street map, no lettering: bold solid main roads over a fine street grid ---
+FULL_LAT0, FULL_LON0, FULL_SPAN_M = 37.9712, -100.8695, 7800.0     # the whole bypass loop fits
+FULL_SIDE, FULL_CORNER = 96.0, 6.0                                 # map square on the 100 mm slate, corner radius
+FULL_WIDTHS = {"motorway": 1.0, "trunk": 1.0, "primary": 0.95, "secondary": 0.72, "tertiary": 0.5,
+               "residential": 0.3, "unclassified": 0.3, "living_street": 0.3,
+               "motorway_link": 0.5, "trunk_link": 0.5, "primary_link": 0.5, "secondary_link": 0.45, "tertiary_link": 0.4}
+
+
+def full_map():
+    from shapely.geometry import box
+    md = mc.MapData(os.path.join(ROOT, "data", "garden_city_osm.json.gz"), FULL_LAT0, FULL_LON0)
+    md.raw["roads"] = [r for r in md.raw["roads"] if r[0] != "service"]
+    rails = md.raw["rails"]
+    md.raw.update(rails=[], waterlines=[], water_outer=[], water_inner=[])       # streets only; the river stays dark
+    mm_per_m = FULL_SIDE / FULL_SPAN_M
+    h = FULL_SIDE / 2 - FULL_CORNER
+    window = box(C - h, C - h, C + h, C + h).buffer(FULL_CORNER, resolution=24)
+    saved, mc.WIDTHS = mc.WIDTHS, FULL_WIDTHS
+    roads, _ = md.build(mm_per_m, C, C, 1.0, window)
+    mc.WIDTHS = saved
+    roads = roads.buffer(MIN_GAP / 2, resolution=3).buffer(-MIN_GAP / 2, resolution=3)   # gaps too fine to stay dark: closed
+    roads = unary_union([Polygon(p.exterior, [r for r in p.interiors if Polygon(r).area >= 0.14])
+                         for p in getattr(roads, "geoms", [roads])])
+    roads = unary_union([g for g in getattr(roads, "geoms", [roads]) if g.area > 2.0])   # no stray scraps
+    # railway: a fine dashed line, clear of the streets
+    dashes = []
+    for g in rails:
+        ln = LineString(md.xy(g, mm_per_m, C, C)).intersection(window)
+        for part in getattr(ln, "geoms", [ln]):
+            if part.geom_type == "LineString":
+                dashes += [substring(part, d, min(d + 1.3, part.length)) for d in
+                           [i * 2.0 for i in range(int(part.length / 2.0) + 1)]]
+    rail = unary_union([d.buffer(0.17, cap_style=2) for d in dashes if d.length > 0.6]).difference(roads.buffer(MIN_GAP))
+    rail = unary_union([g for g in getattr(rail, "geoms", [rail]) if g.area > 0.3])
+    mc.write_svg(os.path.join(OUT, "garden_city_map_full_slate.svg"), SIZE, SIZE, mc.poly_d(unary_union([roads, rail])), "", None)
+
+
 if __name__ == "__main__":
     main()
+    full_map()
