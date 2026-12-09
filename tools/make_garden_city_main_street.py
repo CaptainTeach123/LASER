@@ -91,7 +91,7 @@ def mural(w, h, ppm):
 
     # lettering last, so it sits in front of everything as on the wall
     for word in (place(lettering("WINDSOR", SLAB, 3.5, 10.1, 10), 0.5 * W, 0.285 * H),
-                 place(lettering("THE", SLAB, 0.95, 1.9, 10), px0 + 1.15, 0.095 * H)):
+                 place(lettering("THE", SLAB, 1.2, 2.4, 10), px0 + 1.3, 0.09 * H)):
         lit.paste(255, (0, 0), grow(word, rim))
         lit.paste(0, (0, 0), word)
         keep.paste(255, (0, 0), grow(word, rim + gap))
