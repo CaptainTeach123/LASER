@@ -133,21 +133,25 @@ def mural(w, h, ppm):
 
 def street(big):
     """Touch-ups to the drawing, in drawing pixels, to match the photo: the nearest signal is seen from behind, the
-    double centre line is ruled straight and stops across the junction between the two crosswalk bands, and the
+    centre line is solid all the way (single far off, double near) and stops across the junction between the two crosswalk bands, and the
     stray kerb outline at the lower left becomes one clean kerb line."""
     q = lambda *v: tuple(int(round(c * UP)) for c in v)
     box = lambda x0, y0, x1, y1, tone: cv2.rectangle(big, q(x0, y0), q(x1, y1), tone, -1)
     rule = lambda x0, y0, x1, y1, wide=3.6: cv2.line(big, q(x0, y0), q(x1, y1), 0, int(round(wide * UP)), cv2.LINE_AA)
     box(569.5, 504.5, 586.5, 541.5, 0)                               # back of the nearest signal head: no lamps
-    box(609, 478, 641, 555, 255)                                     # centre line: wipe, then rule it again
+    box(622.4, 276, 630.5, 351.5, 255)                               # far centre line: dashes become one solid line
+    box(622.4, 361.5, 630.5, 446, 255)
+    rule(625, 278, 625, 446, 3.4)
+    box(609, 478, 641, 553, 255)                                     # near centre line: wipe, then rule it again as a pair
     box(609, 565, 641, 631, 255)
     box(609, 645, 641, 712, 255)
-    for x in (620.6, 628.4):
-        rule(x, 481, x, 555)
+    for x in (621.0, 629.0):
+        rule(x, 481, x, 553)
         rule(x, 646, x, 712)
+    box(513, 553, 764, 565, 0)                                       # far crosswalk band, a little broader
     cv2.fillPoly(big, [np.array([q(468, 622), q(504, 622), q(504, 668), q(476, 690), q(462, 684)], dtype=np.int32)], 255)
     rule(500, 628, 472, 684)                                         # left kerb
-    box(499, 633, 768, 643.5, 0)                                     # near crosswalk band, kerb to kerb
+    box(499, 631, 768, 645, 0)                                      # near crosswalk band, kerb to kerb
 
 
 def art_path():
