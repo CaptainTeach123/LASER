@@ -108,24 +108,26 @@ def main():
     md.raw["roads"] = [r for r in md.raw["roads"] if r[0] != "service"]
     mm_per_m = 2 * R_MAP / SPAN_M
     window = Point(C, C).buffer(R_MAP, resolution=96)
-    rails = md.raw["rails"]
-    md.raw.update(rails=[], waterlines=[], water_outer=[], water_inner=[])   # streets only; river and parks stay dark
+    md.raw["rails"] = []                                                  # no railway
+    # the river is built apart from the streets so its banks can be smoothed
+    keep = {k: md.raw[k] for k in ("roads", "waterlines", "water_outer", "water_inner")}
+    md.raw["roads"] = []
+    water, _ = md.build(mm_per_m, C, C, 1.0, window)
+    md.raw.update(keep, waterlines=[], water_outer=[], water_inner=[])
     roads, _ = md.build(mm_per_m, C, C, 1.0, window)
+    md.raw.update(keep)
+
+    def no_pinholes(geom, mm2):
+        """Fill dark holes too small to read as anything."""
+        return unary_union([Polygon(p.exterior, [r for r in p.interiors if Polygon(r).area >= mm2])
+                            for p in getattr(geom, "geoms", [geom]) if p.geom_type == "Polygon"])
+
+    water = no_pinholes(water.buffer(0.35, resolution=4).buffer(-0.35, resolution=4), 1.0).intersection(window)
+    water = unary_union([g for g in getattr(water, "geoms", [water]) if g.area > 4.0])   # the river only, no ponds
     roads = roads.buffer(MIN_GAP / 2, resolution=3).buffer(-MIN_GAP / 2, resolution=3)   # gaps too fine to stay dark: closed
-    roads = unary_union([Polygon(p.exterior, [r for r in p.interiors if Polygon(r).area >= 0.14])
-                         for p in getattr(roads, "geoms", [roads])])
+    roads = no_pinholes(roads, 0.14)
     roads = unary_union([g for g in getattr(roads, "geoms", [roads]) if g.area > 2.5])   # no stray scraps
-    # railway as a dashed line, clear of the streets
-    dashes = []
-    for g in rails:
-        ln = LineString(md.xy(g, mm_per_m, C, C)).intersection(window)
-        for part in getattr(ln, "geoms", [ln]):
-            if part.geom_type == "LineString":
-                dashes += [substring(part, d, min(d + 1.1, part.length)) for d in
-                           [i * 1.7 for i in range(int(part.length / 1.7) + 1)]]
-    rail = unary_union([d.buffer(0.17, cap_style=2) for d in dashes if d.length > 0.5]).difference(roads.buffer(MIN_GAP))
-    rail = unary_union([g for g in getattr(rail, "geoms", [rail]) if g.area > 0.25])      # whole dashes only
-    roads = unary_union([roads, rail])
+    roads = unary_union([roads, water])
 
     # north arrow in the open ground south of the river
     nx, ny = C - 15.0, C + 20.0
