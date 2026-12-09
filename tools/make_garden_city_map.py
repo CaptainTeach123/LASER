@@ -16,19 +16,21 @@ import make_coasters as mc
 ROOT = mc.ROOT
 OUT = os.path.join(ROOT, "coasters", "garden_city_map")
 SIZE, C = 100.0, 50.0
-LAT0, LON0 = 37.9735, -100.8660
-SPAN_M = 9600.0                      # ground distance across the map circle
+LAT0, LON0 = 37.9712, -100.8700
+SPAN_M = 8000.0                      # ground distance across the map circle
 R_MAP = 31.0
 SERIF = "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf"
 ITALIC = "/usr/share/fonts/truetype/liberation/LiberationSerif-Italic.ttf"
 
 # line widths in mm at this scale (about 1 mm = 155 m); nothing thinner than the laser can hold cleanly
-mc.WIDTHS = {"motorway": 0.85, "trunk": 0.85, "primary": 0.7, "secondary": 0.48, "tertiary": 0.4,
-             "residential": 0.22, "unclassified": 0.22, "living_street": 0.22,
-             "motorway_link": 0.4, "trunk_link": 0.4, "primary_link": 0.35, "secondary_link": 0.3, "tertiary_link": 0.3}
-mc.WATERLINE = {"river": 1.0, "canal": 0.4, "stream": 0.25}
-mc.RAIL = 0.22
-CORE = {"trunk": 0.34, "primary": 0.26}     # dark centre strip of the cased main roads
+# slate holds a light line down to about 0.3 mm and a dark gap down to about 0.26 mm, so nothing is finer than that
+MIN_LINE, MIN_GAP = 0.30, 0.26
+mc.WIDTHS = {"motorway": 1.0, "trunk": 1.0, "primary": 0.92, "secondary": 0.55, "tertiary": 0.44,
+             "residential": 0.28, "unclassified": 0.28, "living_street": 0.28,
+             "motorway_link": 0.44, "trunk_link": 0.44, "primary_link": 0.4, "secondary_link": 0.34, "tertiary_link": 0.34}
+mc.WATERLINE = {"river": 1.1, "canal": 0.42, "stream": 0.3}
+mc.RAIL = 0.3
+CORE = {"trunk": 0.32, "primary": 0.3}      # dark centre strip of the cased main roads (leaves 0.31-0.34 mm each side)
 
 
 class Face:
@@ -131,21 +133,25 @@ def main():
             if part.geom_type == "LineString":
                 dashes += [substring(part, d, min(d + 1.1, part.length)) for d in
                            [i * 1.7 for i in range(int(part.length / 1.7) + 1)]]
-    rail = unary_union([d.buffer(0.16, cap_style=2) for d in dashes if d.length > 0.3]).difference(roads.buffer(0.15))
-    # parks and fields as fine hatching, kept clear of the roads
-    clear = roads.buffer(0.2).union(rail.buffer(0.2))
+    rail = unary_union([d.buffer(0.19, cap_style=2) for d in dashes if d.length > 0.5]).difference(roads.buffer(MIN_GAP))
+    # no fine hatching on slate: parks are solid, fields are a few bold stripes; both keep a dark gap to the roads
+    clear = roads.buffer(MIN_GAP + 0.04).union(rail.buffer(MIN_GAP + 0.04))
     area = lambda key: unary_union([Polygon(md.xy(g, mm_per_m, C, C)).buffer(0) for g in md.raw[key]]).intersection(window)
-    green = hatch(area("green").buffer(-0.1), 0.5, 0.2, 45).difference(clear)
-    farm = hatch(area("farm").difference(area("green")).buffer(-0.25), 1.0, 0.18, -45).difference(clear)
+    solid = lambda g: g.buffer(-MIN_LINE / 2).buffer(MIN_LINE / 2)          # drop slivers thinner than a line
+    green = solid(area("green").difference(clear))
+    farm = hatch(area("farm").difference(area("green").buffer(0.4)).buffer(-0.3), 1.3, 0.34, -45).difference(clear)
+    farm = unary_union([g for g in getattr(farm, "geoms", [farm]) if g.area > 0.34 * 1.0])     # no stray dashes
     roads = unary_union([roads, rail, green, farm])
+    roads = roads.buffer(MIN_GAP / 2, resolution=3).buffer(-MIN_GAP / 2, resolution=3)   # gaps too fine to stay dark: closed
+    roads = roads.difference(cores)                                    # ...but the main roads keep their centre strip
 
-    # north arrow in the upper right of the map
-    nx, ny = C + 22.5, C - 17.0
+    # north arrow in the open ground south of the river
+    nx, ny = C - 15.0, C + 20.0
     arrow = Polygon([(nx, ny - 2.2), (nx + 1.15, ny + 1.5), (nx, ny + 0.7), (nx - 1.15, ny + 1.5)])
-    n_d, _ = line_text(serif, "N", nx, ny - 2.9, 1.5)
-    roads = roads.difference(arrow.buffer(0.7)).difference(Point(nx, ny - 3.6).buffer(1.6))
+    n_d, _ = line_text(serif, "N", nx, ny - 2.9, 2.1)
+    roads = roads.difference(arrow.buffer(0.7)).difference(Point(nx, ny - 3.9).buffer(2.0))
 
-    frame = unary_union([ring(47.0, 46.3), ring(45.5, 45.15), ring(33.2, 32.6), ring(31.9, 31.6),
+    frame = unary_union([ring(47.0, 46.3), ring(45.5, 45.1), ring(33.2, 32.6), ring(31.95, 31.6),
                          star(162, 39.3), star(18, 39.3), arrow])
     top_d, top_a = arc_text(serif, "GARDEN CITY, KS", 36.7, 5.4, tracking=0.05, top=True)
     bot_d, bot_a = arc_text(serif, "NEIGHBORHOOD & DEVELOPMENT SERVICES", 41.2, 3.4, tracking=0.02, top=False)
