@@ -87,7 +87,7 @@ def fill(shape, polys):
     return m.astype(bool)
 
 
-def levels():
+def levels(sliver_mm=SLIVER_MM):
     g = cv2.imread(os.path.join(ROOT, "assets", "gck_airport_redraw.png"), cv2.IMREAD_GRAYSCALE)
     big = cv2.resize(g, None, fx=UP, fy=UP, interpolation=cv2.INTER_CUBIC)
     big = cv2.GaussianBlur(big, (0, 0), 1.6)            # rounds off the pixel stair-steps only
@@ -108,8 +108,8 @@ def levels():
     lvl[cv2.dilate(thin, disc(MIN_LINE_MM / 4)) == 1] = 2
     grey, white = (lvl == 1).astype("uint8"), (lvl == 2).astype("uint8")
     # grey slivers too narrow to hold hatching (stripes, gaps between lines) go dark: no moire, cleaner line work
-    wide = cv2.morphologyEx(grey, cv2.MORPH_OPEN, disc(SLIVER_MM / 2))
-    wide = cv2.dilate(wide, disc(SLIVER_MM / 4)) & grey
+    wide = cv2.morphologyEx(grey, cv2.MORPH_OPEN, disc(sliver_mm / 2))
+    wide = cv2.dilate(wide, disc(sliver_mm / 4)) & grey
     # a thin dark keyline between hatched areas and solid light shapes keeps the light shapes crisp
     wide &= 1 - cv2.dilate(white, disc(KEYLINE_MM))
     lvl[(grey == 1) & (wide == 0)] = 0
@@ -150,5 +150,27 @@ def main():
         os.path.join(ROOT, "previews", "gck_airport_redraw_zoom.png"))
 
 
+def tones():
+    """No hatching: the mid tone is its own solid layer, to be engraved at lower power than the light layer."""
+    lvl = levels(sliver_mm=0.3)
+    k = SIZE_MM / lvl.shape[0]
+    sign, banner = lettering()
+    text_d = "".join(d for d, _ in sign + banner)
+    light = trace(lvl == 2, k, min_mm=0.15, eps=1.0) + text_d
+    mid = trace(lvl == 1, k, min_mm=0.2, eps=1.0)
+    save("gck_airport_tones.svg", [("mid-LOW-POWER", "#ff8000", mid), ("light-FULL-POWER", "#000000", light)])
+    save("gck_airport_tones_light_only.svg", [("light-FULL-POWER", "#000000", light)])
+    save("gck_airport_tones_mid_only.svg", [("mid-LOW-POWER", "#ff8000", mid)])
+    lvl[fill(lvl.shape, [p for _, ps in sign for p in ps])] = 0
+    lvl[fill(lvl.shape, [p for _, ps in banner for p in ps])] = 2
+    small = cv2.resize(lvl, (1600, 1600), interpolation=cv2.INTER_AREA)
+    base, lit = np.array([50, 53, 56.0]), np.array([196, 198, 197.0])
+    flat = (base + (lit - base) * np.array([0, 0.42, 1.0])[small][..., None]).astype("uint8")
+    sheet = np.full((1720, 1720, 3), (233, 228, 220), "uint8")
+    sheet[60:1660, 60:1660] = flat
+    Image.fromarray(sheet).save(os.path.join(ROOT, "previews", "gck_airport_tones.png"))
+
+
 if __name__ == "__main__":
     main()
+    tones()

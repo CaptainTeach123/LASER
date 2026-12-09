@@ -149,3 +149,8 @@ The `_wide` versions (8-up 504.4 x 276.2 mm, 4-up, 1-up) have a 30 mm outer bord
 `coasters/garden_city_map/garden_city_map_slate.svg` - 100 mm, engrave only, one black layer. Real OpenStreetMap streets
 (`data/garden_city_osm.json.gz`), lettering on arcs converted to paths. Built by `tools/make_garden_city_map.py`.
 Map data (c) OpenStreetMap contributors.
+
+### Garden City airport without hatching
+
+`coasters/garden_city/gck_airport_tones.svg` has two solid layers and no hatch lines: black = light areas (full engrave power),
+orange `#ff8000` = mid tone (engrave at lower power). `_light_only` and `_mid_only` are the same layers as separate files.
