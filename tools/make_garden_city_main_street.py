@@ -139,13 +139,18 @@ def street(big):
     box = lambda x0, y0, x1, y1, tone: cv2.rectangle(big, q(x0, y0), q(x1, y1), tone, -1)
     rule = lambda x0, y0, x1, y1, wide=3.6: cv2.line(big, q(x0, y0), q(x1, y1), 0, int(round(wide * UP)), cv2.LINE_AA)
     box(569.5, 504.5, 586.5, 541.5, 0)                               # back of the nearest signal head: no lamps
-    box(622.4, 276, 633, 351.5, 255)                                 # far centre line: the dashes become a double line
-    box(622.4, 361.5, 633, 446, 255)                                 # too; its left stroke breaks where a signal head
-    rule(625, 277, 625, 286, 3.4)                                    # stands in front of it
-    rule(628.7, 284, 628.7, 481)
-    for y0, y1 in ((284, 340.5), (372.5, 442.5)):
-        rule(621.3, y0, 621.3, y1)
-    box(609, 478, 641, 553, 255)                                     # near centre line: wipe, then draw it as a pair
+    box(608, 342, 666, 371, 255)                                     # the third signal, far down the road, is left out
+    box(666, 352, 681, 360, 0)
+    (l, t), (r, b), dx = q(601.5, 445), q(620.5, 479), int(round(37.5 * UP))
+    head = big[t:b, l:r].copy()                                      # the second signal gets a shorter arm, so its head
+    big[t:b, l:r] = 255                                              # hangs clear of the centre line
+    box(620, 455, 638.5, 466, 255)
+    big[t:b, l + dx:r + dx] = head
+    box(622.4, 276, 633.5, 480, 255)                                 # far centre line: the dashes become a double line too
+    rule(625, 277, 625, 286, 3.4)
+    for x in (621.3, 628.7):
+        rule(x, 284, x, 484)
+    box(609, 487, 641, 553, 255)                                     # near centre line: wipe, then draw it as a pair
     box(609, 565, 641, 631, 255)                                     # that spreads and thickens toward the viewer
     box(609, 645, 641, 712, 255)
     off = lambda y: 3.7 + (y - 481) / 231.0 * 3.3
