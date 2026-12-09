@@ -34,13 +34,13 @@ def mural(w, h, ppm):
     mm = lambda v: int(round(v * ppm))
     W, H = w / ppm, h / ppm
     gap, rim = mm(0.28), mm(0.27)
-    px0, px1, py0, py1 = 0.15 * W, 0.83 * W, 0.015 * H, 0.935 * H           # the painted panel
+    px0, px1, py0, py1 = 0.15 * W, 0.83 * W, 0.015 * H, 0.958 * H           # the painted panel
     lit = Image.new("L", (w, h), 255)                                        # 255 = engraved
     dl = ImageDraw.Draw(lit)
     dl.rounded_rectangle([mm(px0), mm(py0), mm(px1), mm(py1)], radius=mm(0.8), fill=0)
     for x in (px0 + 0.75, px1 - 0.75):                                         # gate posts hanging below the panel
-        dl.line([(mm(x), mm(py1)), (mm(x), mm(py1 + 0.3))], fill=0, width=mm(0.3))
-        dl.polygon([(mm(x - 0.3), mm(py1 + 0.2)), (mm(x + 0.3), mm(py1 + 0.2)), (mm(x), h - 1)], fill=0)
+        dl.line([(mm(x), mm(py1)), (mm(x), mm(py1 + 0.15))], fill=0, width=mm(0.3))
+        dl.polygon([(mm(x - 0.3), mm(py1 + 0.1)), (mm(x + 0.3), mm(py1 + 0.1)), (mm(x), h - 1)], fill=0)
     keep = Image.new("L", (w, h), 255)                                       # 255 = no leaf may touch this
     ImageDraw.Draw(keep).rounded_rectangle([mm(px0) + gap // 2, mm(py0) + gap // 2, mm(px1) - gap // 2, mm(py1) - gap // 2],
                                            radius=mm(0.7), fill=0)
@@ -68,9 +68,9 @@ def mural(w, h, ppm):
         return pad.rotate(angle, expand=True, resample=Image.BICUBIC).point(lambda v: 255 * (v > 127))
 
     # the scroll: a pale ribbon sagging behind the roundel, each end rolled up
-    cx, cy, rad = (px0 + px1) / 2, 0.655 * H, 1.75
+    cx, cy, rad = (px0 + px1) / 2, 0.713 * H, 2.1
     x0, x1 = px0 + 0.8, px1 - 0.8
-    band = [(x0 + (x1 - x0) * i / 40.0, cy + 0.95 - 0.8 * abs(i / 20.0 - 1) ** 1.5) for i in range(41)]
+    band = [(x0 + (x1 - x0) * i / 40.0, cy + 0.75 - 0.75 * abs(i / 20.0 - 1) ** 1.5) for i in range(41)]
     pts = [(mm(x), mm(y)) for x, y in band]
     scroll = Image.new("L", (w, h), 0)
     ds = ImageDraw.Draw(scroll)
@@ -87,11 +87,11 @@ def mural(w, h, ppm):
     lit.paste(0, (0, 0), grow(disc, mm(0.3)))
     lit.paste(255, (0, 0), disc)
     keep.paste(255, (0, 0), grow(disc, mm(0.3) + gap))
-    lit.paste(0, (0, 0), place(lettering("1887", SANS, 1.15, 2.7, 8, thicken=0.03), cx, cy))
+    lit.paste(0, (0, 0), place(lettering("1887", SANS, 1.6, 3.8, 0, thicken=0.02), cx, cy))
 
     # lettering last, so it sits in front of everything as on the wall
-    for word in (place(lettering("WINDSOR", SLAB, 3.5, 10.1, 10), 0.5 * W, 0.285 * H),
-                 place(lettering("THE", SLAB, 1.2, 2.4, 10), px0 + 1.3, 0.09 * H)):
+    for word in (place(lettering("WINDSOR", SLAB, 3.5, 10.1, 10), 0.5 * W, 0.315 * H),
+                 place(lettering("THE", SLAB, 1.5, 3.4, 10, thicken=0.05), px0 + 1.75, 0.10 * H)):
         lit.paste(255, (0, 0), grow(word, rim))
         lit.paste(0, (0, 0), word)
         keep.paste(255, (0, 0), grow(word, rim + gap))
