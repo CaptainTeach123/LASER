@@ -36,7 +36,7 @@ STUB = 0.45                           # minor dead ends shorter than this (mm) a
 STREET_SPACING = 0.47                # minor streets closer than this (mm) to a parallel road are left out
 # bold solid main roads over a fine street grid
 mc.WIDTHS = {"motorway": 0.85, "trunk": 0.85, "primary": 0.8, "secondary": 0.6, "tertiary": 0.44,
-             "residential": 0.2, "unclassified": 0.2, "living_street": 0.2,
+             "residential": 0.2, "unclassified": 0.2, "living_street": 0.2, "service": 0.2,
              "motorway_link": 0.44, "trunk_link": 0.44, "primary_link": 0.42, "secondary_link": 0.36, "tertiary_link": 0.34}
 mc.WATERLINE = {"river": 1.1, "canal": 0.42, "stream": 0.3}
 mc.RAIL = 0.3
@@ -105,7 +105,7 @@ def thin_streets(roads, xy, spacing):
     """Drop minor streets that run alongside another road closer than `spacing` mm, so the grid stays open.
     Main roads are always kept; minor streets are taken longest first. roads = [(class, [(lon, lat), ...])]."""
     import numpy as np
-    minor = ("residential", "unclassified", "living_street")
+    minor = ("residential", "unclassified", "living_street", "service")
 
     def pieces(pts):
         """Midpoints and unit directions of the line chopped into steps of about 0.3 mm."""
@@ -129,7 +129,7 @@ def thin_streets(roads, xy, spacing):
         else:
             kept.append(r); M.append(m); D.append(d)
     M, D = np.vstack(M), np.vstack(D)
-    for length, r, m, d in sorted(todo, key=lambda t: -t[0]):
+    for length, r, m, d in sorted(todo, key=lambda t: (t[1][0] == "service", -t[0])):   # named streets first, then service lanes
         if len(m) == 0:
             continue
         crowded = 0
@@ -153,7 +153,7 @@ def prune_stubs(roads, xy, stub, tol=0.12):
     and straighten the small wobbles out of the rest. Repeats until nothing more falls off."""
     from shapely.geometry import LineString, Point as Pt
     from shapely.strtree import STRtree
-    minor = ("residential", "unclassified", "living_street")
+    minor = ("residential", "unclassified", "living_street", "service")
     roads = [r for r in roads if len(r[1]) >= 2]
     while True:
         lines = [LineString(xy(r[1])) for r in roads]
@@ -183,7 +183,7 @@ def open_small_blocks(roads, xy, min_area):
     from shapely.geometry import LineString, Polygon as Pg
     from shapely.ops import polygonize, linemerge
     from shapely.strtree import STRtree
-    minor = ("residential", "unclassified", "living_street")
+    minor = ("residential", "unclassified", "living_street", "service")
     main = [r for r in roads if r[0] not in minor and len(r[1]) >= 2]
     mains = unary_union([LineString(r[1]) for r in main])
     net = unary_union([LineString(r[1]) for r in roads if r[0] in minor and len(r[1]) >= 2])
@@ -262,10 +262,10 @@ def main():
     serif, italic = Face(SERIF), Face(ITALIC)
     md = mc.MapData(os.path.join(ROOT, "data", "garden_city_osm.json.gz"), LAT0, LON0)
     mm_per_m = 2 * R_MAP / SPAN_M
-    md.raw["roads"] = [r for r in md.raw["roads"] if r[0] != "service" and not r[0].endswith("_link")]
+    md.raw["roads"] = [r for r in md.raw["roads"] if not r[0].endswith("_link")]   # service lanes stay, ramps go
     n0 = len(md.raw["roads"])
     to_mm = lambda pts: md.xy(pts, mm_per_m, C, C)
-    minor = ("residential", "unclassified", "living_street")
+    minor = ("residential", "unclassified", "living_street", "service")
     window = Point(C, C).buffer(R_MAP, resolution=96)
     md.raw["rails"] = []                                                  # no railway
     md.raw["roads"] = [r for r in md.raw["roads"] if len(r[1]) >= 2]
