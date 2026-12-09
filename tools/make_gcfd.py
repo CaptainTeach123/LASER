@@ -8,10 +8,11 @@ Outputs in coasters/garden_city_fd/:
   gcfd_tones_LASER.png    greyscale bitmap: black = full power, grey = mid tone inside the cross arms
   gcfd_light_only.svg / gcfd_mid_only.svg   the two tones as separate passes, corner dots for alignment
 """
+import math
 import os
 import cv2
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 from make_gck_vector import trace
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -21,6 +22,51 @@ CX, CY, HALF = 627, 610, 600          # square crop of the mock-up, centred on t
 BADGE = (627 - 27, 660 - 10)          # badge centre inside the crop (px)
 ARM_R = (150, 340)                    # arm panels sit this far from the centre (px)
 AXE_LINE_MM, AXE_GAP_MM = 0.42, 0.32
+SERIF, CAP = "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf", 0.655
+RING_C = (47.34, 48.91)               # centre of the name ring (mm)
+# text, on top?, band filled solid between these radii, foot/head radii of the letters, fill and text half-angles
+RING_WORDS = [("GARDEN CITY", True, (16.0, 19.85), (16.7, 19.4), 50, 47.5),
+              ("KANSAS", False, (15.6, 19.8), (16.2, 19.25), 34, 30.5)]
+
+
+def glyph(n, ppm, ch, cap_mm, x, y, angle):
+    """One character, baseline centre at (x, y) mm, turned anticlockwise by angle degrees, as a full-size mask."""
+    font = ImageFont.truetype(SERIF, int(round(cap_mm * ppm / CAP)))
+    sz = int(font.size * 2.4) | 1
+    patch = Image.new("L", (sz, sz), 0)
+    ImageDraw.Draw(patch).text((sz // 2, sz // 2), ch, font=font, fill=255, anchor="ms")
+    patch = patch.rotate(angle, resample=Image.BICUBIC)
+    full = Image.new("L", (n, n), 0)
+    full.paste(patch, (int(round(x * ppm)) - sz // 2, int(round(y * ppm)) - sz // 2))
+    return np.asarray(full) > 127
+
+
+def arc_text(n, ppm, text, r, cap_mm, half_span, top):
+    """Real type on a circle about RING_C: baseline radius r, spread to fill +-half_span radians."""
+    font = ImageFont.truetype(SERIF, int(round(cap_mm * ppm / CAP)))
+    adv = [font.getlength(ch) / ppm for ch in text]
+    track = (2 * half_span * r - sum(adv)) / (len(text) - 1)
+    pos, m = -half_span * r, np.zeros((n, n), bool)
+    for i, (ch, a) in enumerate(zip(text, adv)):
+        phi = (pos + a / 2) / r
+        sgn = -1 if top else 1
+        m |= glyph(n, ppm, ch, cap_mm, RING_C[0] + r * math.sin(phi), RING_C[1] + sgn * r * math.cos(phi),
+                   -math.degrees(phi) if top else math.degrees(phi))
+        pos += a + track
+    return m
+
+
+def ring_lettering(light, ppm):
+    """Swap the traced ring lettering (dark letters on the light band) for real type of the same size and spread."""
+    n = light.shape[0]
+    yy, xx = np.mgrid[0:n, 0:n]
+    dx, dy = xx / ppm - RING_C[0], yy / ppm - RING_C[1]
+    rr = np.hypot(dx, dy)
+    for text, top, zone, tr, wipe, span in RING_WORDS:
+        ang = np.degrees(np.arctan2(dx, -dy if top else dy))          # 0 = straight up (or down)
+        light[(rr > zone[0]) & (rr < zone[1]) & (np.abs(ang) < wipe)] = 1          # band solid: old letters gone
+        light[arc_text(n, ppm, text, tr[0] if top else tr[1], tr[1] - tr[0], math.radians(span), top)] = 0
+    return light
 T_LIGHT, T_MID = 115, 47
 MIN_LINE_MM, MIN_GAP_MM, KEY_MM = 0.30, 0.26, 0.24
 
@@ -53,14 +99,17 @@ def levels():
     # the cross: the largest light shape around the badge centre, as a filled silhouette
     c, l, st_, _ = cv2.connectedComponentsWithStats(light, connectivity=8)
     bx, by = BADGE[0] * UP, BADGE[1] * UP
-    inside = [i for i in range(1, c) if st_[i, 0] < bx < st_[i, 0] + st_[i, 2] and st_[i, 1] < by < st_[i, 1] + st_[i, 3]]
-    cross = filled((l == max(inside, key=lambda i: st_[i, 2] * st_[i, 3])).astype("uint8"))
+    c, l, st_, cen = cv2.connectedComponentsWithStats(light, connectivity=8)
+    central = np.zeros(c, bool)                 # everything on the centre line belongs to the cross; the axes sit either side
+    central[1:] = np.abs(cen[1:, 0] / UP - BADGE[0]) < 160
+    cross = filled(central[l].astype("uint8"))
 
     # the axes are redrawn clean: solid silhouette -> light outline, dark gap, solid light inside (no mottled shading)
     zone = 1 - cv2.dilate(cross, disc(0.3))
     sil = ((soft > 80).astype("uint8")) & zone
     sil = filled(cv2.morphologyEx(sil, cv2.MORPH_CLOSE, disc(0.3)))
-    sil = drop_small(cv2.morphologyEx(sil, cv2.MORPH_OPEN, disc(0.3)), 2.0) & zone
+    sil = drop_small(cv2.morphologyEx(sil, cv2.MORPH_OPEN, disc(0.55)), 2.0)
+    sil = (cv2.GaussianBlur(sil.astype("float32"), (0, 0), 0.38 * ppm) > 0.5).astype("uint8") & zone   # smooth, no wobble
     axes = (sil & (1 - cv2.erode(sil, disc(AXE_LINE_MM)))) | cv2.erode(sil, disc(AXE_LINE_MM + AXE_GAP_MM))
     light = (light & cv2.dilate(cross, disc(0.05))) | axes
 
@@ -84,6 +133,7 @@ def levels():
     light &= 1 - cv2.dilate(hair, disc(MIN_GAP_MM / 4))
     light = (cv2.GaussianBlur(light.astype('float32'), (0, 0), 0.07 * ppm) > 0.5).astype('uint8')   # no nicks
 
+    light = ring_lettering(light, ppm)
     # mid tone fills each arm panel flat, with a dark keyline to anything light
     arms &= 1 - cv2.dilate(light, disc(KEY_MM))
     arms = drop_small(cv2.morphologyEx(arms, cv2.MORPH_OPEN, disc(0.2)), 0.5)
