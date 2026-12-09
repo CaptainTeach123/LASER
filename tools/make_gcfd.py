@@ -109,6 +109,54 @@ def big_type(light, ppm):
     return light
 
 
+# left axe, in mm on the 95 mm sheet, read off the mock-up; the right axe is its mirror image
+AXE_HEAD = [(29.9, 15.2), (28.6, 16.6), (27.4, 18.0), (26.2, 19.3), (25.0, 20.5), (24.2, 21.6),     # hook, inner curve
+            (26.6, 24.0), (27.2, 25.0), (26.3, 26.6),
+            (17.8, 35.3), (17.1, 37.6), (16.4, 41.3), (15.2, 41.6), (10.1, 37.5), (5.7, 32.6), (5.6, 31.9),
+            (19.5, 17.8), (21.0, 16.3), (22.6, 15.2), (24.5, 14.5), (26.5, 14.2), (28.5, 14.3)]          # hook, top curve
+AXE_BEVEL = [(10.3, 28.9), (18.7, 37.1)]                 # line dividing the blade from the flat of the head
+AXE_SHAFT = ((26.5, 26.5), (0.66, 0.75), 1.75)           # upper handle: point on its centre line, direction, half-width
+AXE_END = ((21.7, 78.3), (0.495, -0.869))                # lower handle end (belongs to the other axe): tip, direction
+AXE_END_W = [(0.6, 2.7), (2.0, 3.0), (4.0, 2.65), (6.0, 2.2), (8.0, 1.95), (17.0, 1.95)]   # distance from tip, half-width
+
+
+def axes_mask(n, ppm):
+    from shapely.geometry import LineString, Polygon
+    from shapely.affinity import scale
+    from shapely.ops import unary_union
+
+    def raster(geom):
+        out = np.zeros((n, n), "uint8")
+        for g in getattr(geom, "geoms", [geom]):
+            if g.is_empty:
+                continue
+            m = np.zeros((n, n), "uint8")                # each piece on its own, so one piece's hole cannot erase another
+            cv2.fillPoly(m, [np.round(np.array(g.exterior.coords) * ppm).astype(np.int32)], 1)
+            for hole in g.interiors:
+                cv2.fillPoly(m, [np.round(np.array(hole.coords) * ppm).astype(np.int32)], 0)
+            out |= m
+        return out
+
+    def outlined(shape, cut=None):
+        """Light outline, dark gap, solid light inside."""
+        inner = shape.buffer(-(AXE_LINE_MM + AXE_GAP_MM))
+        if cut is not None:
+            inner = inner.difference(cut)
+        return unary_union([shape.difference(shape.buffer(-AXE_LINE_MM)), inner])
+
+    head = Polygon(AXE_HEAD).buffer(0.25).buffer(-0.5).buffer(0.25)        # corners rounded off a little
+    (px, py), (dx, dy), hw = AXE_SHAFT
+    shaft = LineString([(px - 6 * dx, py - 6 * dy), (px + 30 * dx, py + 30 * dy)]).buffer(hw, cap_style=2)
+    shaft = shaft.difference(head.buffer(AXE_GAP_MM))                      # the head sits in front of the handle
+    (ex, ey), (ux, uy) = AXE_END
+    side = lambda sgn: [(ex + ux * t - sgn * uy * w, ey + uy * t + sgn * ux * w) for t, w in AXE_END_W]
+    end = Polygon(side(1) + side(-1)[::-1]).buffer(0.7).buffer(-0.7)
+    bevel = LineString(AXE_BEVEL).buffer(0.18, cap_style=2)
+    left = unary_union([outlined(head, bevel), outlined(shaft), outlined(end)])
+    both = unary_union([left, scale(left, xfact=-1, origin=(RING_C[0], 0))])
+    return raster(both)
+
+
 def levels():
     g = cv2.imread(os.path.join(ROOT, "assets", "gcfd_mockup.png"), cv2.IMREAD_GRAYSCALE)
     g = g[CY - HALF:CY + HALF, CX - HALF:CX + HALF]
@@ -137,19 +185,20 @@ def levels():
     # the cross: the largest light shape around the badge centre, as a filled silhouette
     c, l, st_, _ = cv2.connectedComponentsWithStats(light, connectivity=8)
     bx, by = BADGE[0] * UP, BADGE[1] * UP
-    c, l, st_, cen = cv2.connectedComponentsWithStats(light, connectivity=8)
+    # thin lines are opened away first so the traced axe outlines, which touch the cross, do not count as part of it
+    stout = cv2.morphologyEx(light, cv2.MORPH_OPEN, disc(0.3))
+    c, l, st_, cen = cv2.connectedComponentsWithStats(stout, connectivity=8)
     central = np.zeros(c, bool)                 # everything on the centre line belongs to the cross; the axes sit either side
     central[1:] = np.abs(cen[1:, 0] / UP - BADGE[0]) < 160
-    cross = filled(central[l].astype("uint8"))
+    cross = filled(cv2.dilate(central[l].astype("uint8"), disc(0.12)) & light)
 
-    # the axes are redrawn clean: solid silhouette -> light outline, dark gap, solid light inside (no mottled shading)
+    # the axes are drawn from clean geometry laid over the mock-up's axes (no traced wobble, no mottled shading)
+    cross = (cv2.GaussianBlur(cross.astype("float32"), (0, 0), 0.2 * ppm) > 0.5).astype("uint8")
     zone = 1 - cv2.dilate(cross, disc(0.3))
-    sil = ((soft > 80).astype("uint8")) & zone
-    sil = filled(cv2.morphologyEx(sil, cv2.MORPH_CLOSE, disc(0.3)))
-    sil = drop_small(cv2.morphologyEx(sil, cv2.MORPH_OPEN, disc(0.55)), 2.0)
-    sil = (cv2.GaussianBlur(sil.astype("float32"), (0, 0), 0.38 * ppm) > 0.5).astype("uint8") & zone   # smooth, no wobble
-    axes = (sil & (1 - cv2.erode(sil, disc(AXE_LINE_MM)))) | cv2.erode(sil, disc(AXE_LINE_MM + AXE_GAP_MM))
-    light = (light & cv2.dilate(cross, disc(0.05))) | axes
+    axes = axes_mask(n, ppm) & zone
+    light &= cross
+    rim = cross & (1 - cv2.erode(cross, disc(0.6)))      # along the cross edge: stubs of the old traced axe lines out
+    light = (light & (1 - rim)) | (cv2.morphologyEx(light & rim, cv2.MORPH_OPEN, disc(0.22))) | axes
 
     # mid tone: the dark panels of the four arms, found by shape (the mock-up's shading is too faint to threshold)
     c, l, st_, cen = cv2.connectedComponentsWithStats((1 - light) & cross, connectivity=8)
