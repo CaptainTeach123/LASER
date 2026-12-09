@@ -15,7 +15,8 @@ from make_gck_bold import simulate
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UP = 2                       # 5760 px across: about 60 px per mm
-HATCH_MM, LINE_MM = 0.45, 0.22
+HATCH_MM, LINE_MM = 0.60, 0.20   # mid tone about one third lit, so it sits clearly below the solid light areas
+MIN_LINE_MM = 0.32                # light lines thinner than this are fattened up to it (hairlines vanish on slate)
 SLIVER_MM, KEYLINE_MM = 0.75, 0.13
 SIGN = (2250, 2785, 1100, 1780)   # x0, x1, y0, y1 of the sign panel in the redraw, px
 
@@ -102,6 +103,9 @@ def levels():
         lvl[y0:y1, x0:x1] = 0                           # old banner lettering out
     ppm = lvl.shape[0] / SIZE_MM
     disc = lambda mm: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * int(mm * ppm) + 1,) * 2)
+    white = (lvl == 2).astype("uint8")
+    thin = white & (1 - cv2.morphologyEx(white, cv2.MORPH_OPEN, disc(MIN_LINE_MM / 2)))
+    lvl[cv2.dilate(thin, disc(MIN_LINE_MM / 4)) == 1] = 2
     grey, white = (lvl == 1).astype("uint8"), (lvl == 2).astype("uint8")
     # grey slivers too narrow to hold hatching (stripes, gaps between lines) go dark: no moire, cleaner line work
     wide = cv2.morphologyEx(grey, cv2.MORPH_OPEN, disc(SLIVER_MM / 2))
