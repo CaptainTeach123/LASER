@@ -26,17 +26,17 @@ ITALIC = "/usr/share/fonts/truetype/liberation/LiberationSerif-Italic.ttf"
 # line widths in mm at this scale (about 1 mm = 155 m); nothing thinner than the laser can hold cleanly
 # slate holds a light line down to about 0.3 mm and a dark gap down to about 0.26 mm, so nothing is finer than that
 MIN_LINE, MIN_GAP = 0.30, 0.26
-MIN_BLOCK = 0.30                      # blocks smaller than this (mm2, street centre to centre) are opened up
-EDGE_STUB = 1.8                       # scraps shorter than this (mm) that only poke in from the map edge are cut
+MIN_BLOCK = 0.12                      # blocks smaller than this (mm2, street centre to centre) are opened up
+EDGE_STUB = 0.8                       # scraps shorter than this (mm) that only poke in from the map edge are cut
 MAIN_WELD = 0.30                      # notches and slivers in the main roads narrower than twice this (mm) are filled
 HIGHWAY_WELD = 0.5                    # same for the trunk highway, whose twin carriageways leave long slivers
 MAIN_STUB = 3.0                       # main-road tails shorter than this (mm) that end in the open are cut
-DEAD_END = 2.0                         # minor streets that dead-end within this length (mm) are cut back to the junction
-STUB = 1.6                            # minor dead ends shorter than this (mm) are left out
-STREET_SPACING = 0.80                # minor streets closer than this (mm) to a parallel road are left out
+DEAD_END = 0.45                        # minor streets that dead-end within this length (mm) are cut back to the junction
+STUB = 0.45                           # minor dead ends shorter than this (mm) are left out
+STREET_SPACING = 0.47                # minor streets closer than this (mm) to a parallel road are left out
 # bold solid main roads over a fine street grid
 mc.WIDTHS = {"motorway": 0.85, "trunk": 0.85, "primary": 0.8, "secondary": 0.6, "tertiary": 0.44,
-             "residential": 0.25, "unclassified": 0.25, "living_street": 0.25,
+             "residential": 0.2, "unclassified": 0.2, "living_street": 0.2,
              "motorway_link": 0.44, "trunk_link": 0.44, "primary_link": 0.42, "secondary_link": 0.36, "tertiary_link": 0.34}
 mc.WATERLINE = {"river": 1.1, "canal": 0.42, "stream": 0.3}
 mc.RAIL = 0.3
