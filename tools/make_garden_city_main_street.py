@@ -23,7 +23,7 @@ MIN_LINE, MIN_GAP = 0.26, 0.28            # mm: thinnest light line / thinnest d
 C, K, R = gm.C, gm.K, gm.R_MAP
 MURAL = (824, 254, 955, 392)              # the mural panel on the hotel wall, in drawing pixels (left, top, right, bottom)
 SANS = "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
-SLAB = "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"
+SLAB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "fonts", "Sancreek-Regular.ttf")   # Tuscan wood type, OFL
 
 
 def mural(w, h, ppm):
@@ -34,11 +34,11 @@ def mural(w, h, ppm):
     mm = lambda v: int(round(v * ppm))
     W, H = w / ppm, h / ppm
     gap, rim = mm(0.28), mm(0.27)
-    px0, px1, py0, py1 = 0.09 * W, 0.91 * W, 0.015 * H, 0.95 * H            # the painted panel
+    px0, px1, py0, py1 = 0.19 * W, 0.79 * W, 0.015 * H, 0.935 * H           # the painted panel
     lit = Image.new("L", (w, h), 255)                                        # 255 = engraved
     dl = ImageDraw.Draw(lit)
     dl.rounded_rectangle([mm(px0), mm(py0), mm(px1), mm(py1)], radius=mm(0.8), fill=0)
-    for x in (px0 + 1.0, px1 - 1.0):                                         # gate posts hanging below the panel
+    for x in (px0 + 0.75, px1 - 0.75):                                         # gate posts hanging below the panel
         dl.line([(mm(x), mm(py1)), (mm(x), mm(py1 + 0.3))], fill=0, width=mm(0.3))
         dl.polygon([(mm(x - 0.3), mm(py1 + 0.2)), (mm(x + 0.3), mm(py1 + 0.2)), (mm(x), h - 1)], fill=0)
     keep = Image.new("L", (w, h), 255)                                       # 255 = no leaf may touch this
@@ -54,19 +54,22 @@ def mural(w, h, ppm):
         layer.paste(255, (mm(cx) - tile.width // 2, mm(cy) - tile.height // 2), tile)
         return layer
 
-    def lettering(s, font, cap, ratio, width, angle, thicken=0.0):
-        f = ImageFont.truetype(font, int(round(cap * ppm / ratio)))
+    def lettering(s, font, cap, width, angle, thicken=0.0):
+        """A word drawn to an exact cap height and width (mm), so a display face can be squeezed as tall as the mural's."""
+        f = ImageFont.truetype(font, 400)
         l, t, r, b = f.getbbox(s)
-        tile = Image.new("L", (r - l + 8, b - t + 8), 0)
-        ImageDraw.Draw(tile).text((4 - l, 4 - t), s, font=f, fill=255)
-        tile = tile.resize((mm(width), tile.height), Image.LANCZOS)
+        tile = Image.new("L", (r - l, b - t), 0)
+        ImageDraw.Draw(tile).text((-l, -t), s, font=f, fill=255)
+        tile = tile.resize((mm(width), mm(cap)), Image.LANCZOS).point(lambda v: 255 * (v > 127))
+        pad = Image.new("L", (tile.width + 16, tile.height + 16), 0)
+        pad.paste(tile, (8, 8))
         if thicken:
-            tile = grow(tile.point(lambda v: 255 * (v > 127)), mm(thicken))
-        return tile.rotate(angle, expand=True, resample=Image.BICUBIC).point(lambda v: 255 * (v > 127))
+            pad = grow(pad, mm(thicken))
+        return pad.rotate(angle, expand=True, resample=Image.BICUBIC).point(lambda v: 255 * (v > 127))
 
     # the scroll: a pale ribbon sagging behind the roundel, each end rolled up
-    cx, cy, rad = 0.47 * W, 0.615 * H, 1.45
-    x0, x1 = px0 + 1.15, px1 - 1.15
+    cx, cy, rad = (px0 + px1) / 2, 0.635 * H, 1.4
+    x0, x1 = px0 + 0.8, px1 - 0.8
     band = [(x0 + (x1 - x0) * i / 40.0, cy + 1.15 - 1.0 * abs(i / 20.0 - 1) ** 1.5) for i in range(41)]
     pts = [(mm(x), mm(y)) for x, y in band]
     scroll = Image.new("L", (w, h), 0)
@@ -84,11 +87,11 @@ def mural(w, h, ppm):
     lit.paste(0, (0, 0), grow(disc, mm(0.3)))
     lit.paste(255, (0, 0), disc)
     keep.paste(255, (0, 0), grow(disc, mm(0.3) + gap))
-    lit.paste(0, (0, 0), place(lettering("1887", SANS, 0.92, 0.716, 2.15, 8, thicken=0.04), cx, cy))
+    lit.paste(0, (0, 0), place(lettering("1887", SANS, 0.9, 2.05, 8, thicken=0.04), cx, cy))
 
     # lettering last, so it sits in front of everything as on the wall
-    for word in (place(lettering("WINDSOR", SLAB, 0.20 * H, 0.729, 0.985 * W, 11, thicken=0.05), 0.50 * W, 0.30 * H),
-                 place(lettering("THE", SLAB, 0.075 * H, 0.729, 0.17 * W, 11, thicken=0.04), 0.215 * W, 0.105 * H)):
+    for word in (place(lettering("WINDSOR", SLAB, 2.9, 8.0, 10), px0 + 3.4, 0.305 * H),
+                 place(lettering("THE", SLAB, 0.95, 1.9, 10), px0 + 1.0, 0.125 * H)):
         lit.paste(255, (0, 0), grow(word, rim))
         lit.paste(0, (0, 0), word)
         keep.paste(255, (0, 0), grow(word, rim + gap))
@@ -109,20 +112,22 @@ def mural(w, h, ppm):
     rng = np.random.RandomState(1887)
     busy = np.asarray(keep).copy()
     step = mm(0.12)
-    for size in (1.7, 1.45, 1.25, 1.05):
+    for size in (1.7, 1.45, 1.25, 1.05, 0.95):
         for y in range(0, h, step):
             for x in range(0, w, step):
                 if busy[min(h - 1, y + mm(size * 0.6)), min(w - 1, x + mm(size * 0.6))]:
                     continue
-                tile, rib = ear(size, rng.uniform(-55, 55) + (180 if rng.rand() < 0.15 else 0))
-                if y + tile.height > h or x + tile.width > w:
-                    continue
-                spot = np.asarray(grow(tile, gap // 2 + 1)) > 0
-                if (busy[y:y + tile.height, x:x + tile.width][spot] > 0).any():
-                    continue
-                lit.paste(255, (x, y), tile)
-                lit.paste(0, (x, y), rib)
-                busy[y:y + tile.height, x:x + tile.width][spot] = 255
+                for _ in range(4):                                        # a few tilts before giving the spot up
+                    tile, rib = ear(size, rng.uniform(-70, 70) + (180 if rng.rand() < 0.15 else 0))
+                    if y + tile.height > h or x + tile.width > w:
+                        continue
+                    spot = np.asarray(grow(tile, gap // 2 + 1)) > 0
+                    if (busy[y:y + tile.height, x:x + tile.width][spot] > 0).any():
+                        continue
+                    lit.paste(255, (x, y), tile)
+                    lit.paste(0, (x, y), rib)
+                    busy[y:y + tile.height, x:x + tile.width][spot] = 255
+                    break
     for box in rolls:                                                        # the turn of each roll
         dl.line([(box[0] + mm(0.42), box[1] + mm(0.42)), (box[0] + mm(0.42), box[3] - mm(0.42))], fill=0, width=mm(0.26))
     return (np.asarray(lit) > 127).astype("uint8")
