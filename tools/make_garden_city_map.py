@@ -24,12 +24,12 @@ ITALIC = "/usr/share/fonts/truetype/liberation/LiberationSerif-Italic.ttf"
 # line widths in mm at this scale (about 1 mm = 155 m); nothing thinner than the laser can hold cleanly
 # slate holds a light line down to about 0.3 mm and a dark gap down to about 0.26 mm, so nothing is finer than that
 MIN_LINE, MIN_GAP = 0.30, 0.26
-mc.WIDTHS = {"motorway": 1.0, "trunk": 1.0, "primary": 0.92, "secondary": 0.55, "tertiary": 0.44,
+# bold solid main roads over a fine street grid
+mc.WIDTHS = {"motorway": 0.85, "trunk": 0.85, "primary": 0.8, "secondary": 0.6, "tertiary": 0.44,
              "residential": 0.28, "unclassified": 0.28, "living_street": 0.28,
-             "motorway_link": 0.44, "trunk_link": 0.44, "primary_link": 0.4, "secondary_link": 0.34, "tertiary_link": 0.34}
+             "motorway_link": 0.44, "trunk_link": 0.44, "primary_link": 0.42, "secondary_link": 0.36, "tertiary_link": 0.34}
 mc.WATERLINE = {"river": 1.1, "canal": 0.42, "stream": 0.3}
 mc.RAIL = 0.3
-MAIN, WALL = ("trunk", "primary"), 0.32  # cased main roads: wall width either side of the dark centre strip
 
 
 class Face:
@@ -108,29 +108,14 @@ def main():
     md.raw["roads"] = [r for r in md.raw["roads"] if r[0] != "service"]
     mm_per_m = 2 * R_MAP / SPAN_M
     window = Point(C, C).buffer(R_MAP, resolution=96)
-    rails, md.raw["rails"] = md.raw["rails"], []
-    # water and roads are built apart so each can be tidied its own way
-    keep = {k: md.raw[k] for k in ("roads", "waterlines", "water_outer", "water_inner")}
-    md.raw["roads"] = []
-    water, _ = md.build(mm_per_m, C, C, 1.0, window)
-    md.raw.update(keep, waterlines=[], water_outer=[], water_inner=[])
-    roads, lines = md.build(mm_per_m, C, C, 1.0, window)
-    md.raw.update(keep)
-
-    def no_pinholes(geom, mm2):
-        """Fill dark holes too small to read as anything."""
-        polys = [Polygon(p.exterior, [h for h in p.interiors if Polygon(h).area >= mm2])
-                 for p in getattr(geom, "geoms", [geom]) if p.geom_type == "Polygon"]
-        return unary_union(polys)
-
-    # river: banks rounded off, slivers and islets too small to hold filled in
-    water = no_pinholes(water.buffer(0.35, resolution=4).buffer(-0.35, resolution=4), 1.0).intersection(window)
-    # main roads as cased double lines: one dark strip down the middle of each trunk and primary road, a wall of
-    # constant width either side. Divided highways get a single strip between their two carriageways.
-    band = unary_union([ln.buffer(mc.WIDTHS[c] / 2, resolution=4) for c, ln in lines if c in MAIN])
-    band = band.buffer(0.2, resolution=3).buffer(-0.2, resolution=3)
-    cores = band.buffer(-WALL, resolution=3).intersection(window.buffer(-0.01))
-    # railway as a dashed line
+    rails = md.raw["rails"]
+    md.raw.update(rails=[], waterlines=[], water_outer=[], water_inner=[])   # streets only; river and parks stay dark
+    roads, _ = md.build(mm_per_m, C, C, 1.0, window)
+    roads = roads.buffer(MIN_GAP / 2, resolution=3).buffer(-MIN_GAP / 2, resolution=3)   # gaps too fine to stay dark: closed
+    roads = unary_union([Polygon(p.exterior, [r for r in p.interiors if Polygon(r).area >= 0.14])
+                         for p in getattr(roads, "geoms", [roads])])
+    roads = unary_union([g for g in getattr(roads, "geoms", [roads]) if g.area > 2.5])   # no stray scraps
+    # railway as a dashed line, clear of the streets
     dashes = []
     for g in rails:
         ln = LineString(md.xy(g, mm_per_m, C, C)).intersection(window)
@@ -138,18 +123,8 @@ def main():
             if part.geom_type == "LineString":
                 dashes += [substring(part, d, min(d + 1.1, part.length)) for d in
                            [i * 1.7 for i in range(int(part.length / 1.7) + 1)]]
-    rail = unary_union([d.buffer(0.19, cap_style=2) for d in dashes if d.length > 0.5])
-    rail = rail.difference(unary_union([roads, water]).buffer(MIN_GAP))
+    rail = unary_union([d.buffer(0.17, cap_style=2) for d in dashes if d.length > 0.5]).difference(roads.buffer(MIN_GAP))
     rail = unary_union([g for g in getattr(rail, "geoms", [rail]) if g.area > 0.25])      # whole dashes only
-    # parks are solid (no fine hatching on slate) and keep a dark gap to the roads
-    green = unary_union([Polygon(md.xy(g, mm_per_m, C, C)).buffer(0) for g in md.raw["green"]]).intersection(window)
-    green = green.difference(unary_union([roads, water]).buffer(MIN_GAP + 0.04))
-    green = green.buffer(-0.3).buffer(0.3)                             # no slivers
-    net = unary_union([roads, green])
-    net = net.buffer(MIN_GAP / 2, resolution=3).buffer(-MIN_GAP / 2, resolution=3)   # gaps too fine to stay dark: closed
-    net = no_pinholes(net, 0.14)
-    net = unary_union([g for g in getattr(net, "geoms", [net]) if g.area > 2.5])     # no stray scraps
-    roads = unary_union([net, water]).difference(cores)
     roads = unary_union([roads, rail])
 
     # north arrow in the open ground south of the river
