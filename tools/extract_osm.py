@@ -27,7 +27,8 @@ def geom(wid):
 def is_water(t):
     return t.get("natural") == "water" or t.get("waterway") == "riverbank"
 
-feat = {"roads": [], "rails": [], "waterlines": [], "water_outer": [], "water_inner": []}
+feat = {"roads": [], "rails": [], "waterlines": [], "water_outer": [], "water_inner": [], "green": [], "farm": []}
+GREEN = {"park", "golf_course", "common", "stadium", "sports_centre", "garden", "dog_park", "recreation_ground", "cemetery"}
 ROADS = {"motorway", "motorway_link", "trunk", "trunk_link", "primary", "primary_link",
          "secondary", "secondary_link", "tertiary", "tertiary_link", "residential",
          "unclassified", "living_street", "service"}
@@ -42,6 +43,11 @@ for wid, (nds, t) in ways.items():
         feat["rails"].append(g)
     elif t.get("waterway") in ("river", "canal", "stream"):
         feat["waterlines"].append([t["waterway"], g])
+    if len(g) >= 4 and g[0] == g[-1]:
+        if t.get("leisure") in GREEN or t.get("landuse") in GREEN or t.get("tourism") == "zoo":
+            feat["green"].append(g)
+        elif t.get("landuse") == "farmland":
+            feat["farm"].append(g)
     if is_water(t) and len(g) >= 4:
         feat["water_outer"].append(g)
 for members, t in rels.values():

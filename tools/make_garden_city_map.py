@@ -9,7 +9,8 @@ from fontTools.pens.basePen import decomposeQuadraticSegment
 from fontTools.pens.recordingPen import RecordingPen
 from fontTools.ttLib import TTFont
 from shapely.geometry import LineString, Point, Polygon
-from shapely.ops import unary_union
+from shapely.affinity import rotate
+from shapely.ops import substring, unary_union
 import make_coasters as mc
 
 ROOT = mc.ROOT
@@ -22,11 +23,12 @@ SERIF = "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf"
 ITALIC = "/usr/share/fonts/truetype/liberation/LiberationSerif-Italic.ttf"
 
 # line widths in mm at this scale (about 1 mm = 155 m); nothing thinner than the laser can hold cleanly
-mc.WIDTHS = {"motorway": 0.7, "trunk": 0.7, "primary": 0.6, "secondary": 0.48, "tertiary": 0.4,
+mc.WIDTHS = {"motorway": 0.85, "trunk": 0.85, "primary": 0.7, "secondary": 0.48, "tertiary": 0.4,
              "residential": 0.22, "unclassified": 0.22, "living_street": 0.22,
              "motorway_link": 0.4, "trunk_link": 0.4, "primary_link": 0.35, "secondary_link": 0.3, "tertiary_link": 0.3}
 mc.WATERLINE = {"river": 1.0, "canal": 0.4, "stream": 0.25}
 mc.RAIL = 0.22
+CORE = {"trunk": 0.34, "primary": 0.26}     # dark centre strip of the cased main roads
 
 
 class Face:
@@ -88,6 +90,17 @@ def line_text(face, s, cx, cy, cap_mm, angle_deg=0.0, tracking=0.04):
     return "".join(d), total
 
 
+def hatch(poly, pitch, width, angle_deg):
+    """Parallel lines of the given width and pitch, clipped to poly."""
+    if poly.is_empty:
+        return poly
+    x0, y0, x1, y1 = 0, 0, SIZE, SIZE
+    lines = unary_union([LineString([(-SIZE, t), (2 * SIZE, t)]) for t in
+                         [i * pitch - SIZE for i in range(int(3 * SIZE / pitch))]])
+    lines = rotate(lines, angle_deg, origin=(C, C))
+    return lines.intersection(poly).buffer(width / 2, cap_style=2)
+
+
 def ring(r_out, r_in):
     return Point(C, C).buffer(r_out, resolution=96).difference(Point(C, C).buffer(r_in, resolution=96))
 
@@ -105,26 +118,32 @@ def main():
     md.raw["roads"] = [r for r in md.raw["roads"] if r[0] != "service"]
     mm_per_m = 2 * R_MAP / SPAN_M
     window = Point(C, C).buffer(R_MAP, resolution=96)
-    roads, _ = md.build(mm_per_m, C, C, 1.0, window)
+    rails, md.raw["rails"] = md.raw["rails"], []
+    roads, lines = md.build(mm_per_m, C, C, 1.0, window)
+    # main roads as cased double lines: a dark core down the middle of trunk and primary roads
+    cores = unary_union([ln.buffer(CORE[c] / 2, cap_style=2) for c, ln in lines if c in CORE])
+    roads = roads.difference(cores)
+    # railway as a dashed line
+    dashes = []
+    for g in rails:
+        ln = LineString(md.xy(g, mm_per_m, C, C)).intersection(window)
+        for part in getattr(ln, "geoms", [ln]):
+            if part.geom_type == "LineString":
+                dashes += [substring(part, d, min(d + 1.1, part.length)) for d in
+                           [i * 1.7 for i in range(int(part.length / 1.7) + 1)]]
+    rail = unary_union([d.buffer(0.16, cap_style=2) for d in dashes if d.length > 0.3]).difference(roads.buffer(0.15))
+    # parks and fields as fine hatching, kept clear of the roads
+    clear = roads.buffer(0.2).union(rail.buffer(0.2))
+    area = lambda key: unary_union([Polygon(md.xy(g, mm_per_m, C, C)).buffer(0) for g in md.raw[key]]).intersection(window)
+    green = hatch(area("green").buffer(-0.1), 0.5, 0.2, 45).difference(clear)
+    farm = hatch(area("farm").difference(area("green")).buffer(-0.25), 1.0, 0.18, -45).difference(clear)
+    roads = unary_union([roads, rail, green, farm])
 
-    # river label: follow the river where it passes below the town centre, with a clear halo round it
-    river = LineString(md.xy(md.raw["waterlines"][0][1], mm_per_m, C, C)).intersection(window)
-    river = max(getattr(river, "geoms", [river]), key=lambda g: g.length)
-    p0, p1 = river.interpolate(0.42, normalized=True), river.interpolate(0.58, normalized=True)
-    if p0.x > p1.x:
-        p0, p1 = p1, p0
-    ang = math.degrees(math.atan2(p1.y - p0.y, p1.x - p0.x))
-    mx, my = (p0.x + p1.x) / 2, (p0.y + p1.y) / 2
-    off = 2.6                                               # label sits just south of the river
-    lx, ly = mx - off * math.sin(math.radians(ang)) * -1, my + off * math.cos(math.radians(ang))
-    label_d, lw = line_text(italic, "Arkansas River", lx, ly + 0.6, 1.25, ang)
-    halo = LineString([(lx - lw / 2 * math.cos(math.radians(ang)), ly - lw / 2 * math.sin(math.radians(ang))),
-                       (lx + lw / 2 * math.cos(math.radians(ang)), ly + lw / 2 * math.sin(math.radians(ang)))]).buffer(1.25)
     # north arrow in the upper right of the map
     nx, ny = C + 22.5, C - 17.0
     arrow = Polygon([(nx, ny - 2.2), (nx + 1.15, ny + 1.5), (nx, ny + 0.7), (nx - 1.15, ny + 1.5)])
     n_d, _ = line_text(serif, "N", nx, ny - 2.9, 1.5)
-    roads = roads.difference(halo).difference(arrow.buffer(0.7)).difference(Point(nx, ny - 3.6).buffer(1.6))
+    roads = roads.difference(arrow.buffer(0.7)).difference(Point(nx, ny - 3.6).buffer(1.6))
 
     frame = unary_union([ring(47.0, 46.3), ring(45.5, 45.15), ring(33.2, 32.6), ring(31.9, 31.6),
                          star(162, 39.3), star(18, 39.3), arrow])
@@ -132,7 +151,7 @@ def main():
     bot_d, bot_a = arc_text(serif, "NEIGHBORHOOD & DEVELOPMENT SERVICES", 41.2, 3.4, tracking=0.02, top=False)
     print(f"top text spans +/-{top_a:.1f} deg, bottom text +/-{bot_a:.1f} deg")
     mc.write_svg(os.path.join(OUT, "garden_city_map_slate.svg"), SIZE, SIZE,
-                 mc.poly_d(roads) + mc.poly_d(frame), top_d + bot_d + label_d + n_d, None)
+                 mc.poly_d(roads) + mc.poly_d(frame), top_d + bot_d + n_d, None)
 
 
 if __name__ == "__main__":
