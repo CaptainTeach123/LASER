@@ -34,7 +34,7 @@ def mural(w, h, ppm):
     mm = lambda v: int(round(v * ppm))
     W, H = w / ppm, h / ppm
     gap, rim = mm(0.28), mm(0.27)
-    px0, px1, py0, py1 = 0.19 * W, 0.79 * W, 0.015 * H, 0.935 * H           # the painted panel
+    px0, px1, py0, py1 = 0.15 * W, 0.83 * W, 0.015 * H, 0.935 * H           # the painted panel
     lit = Image.new("L", (w, h), 255)                                        # 255 = engraved
     dl = ImageDraw.Draw(lit)
     dl.rounded_rectangle([mm(px0), mm(py0), mm(px1), mm(py1)], radius=mm(0.8), fill=0)
@@ -68,9 +68,9 @@ def mural(w, h, ppm):
         return pad.rotate(angle, expand=True, resample=Image.BICUBIC).point(lambda v: 255 * (v > 127))
 
     # the scroll: a pale ribbon sagging behind the roundel, each end rolled up
-    cx, cy, rad = (px0 + px1) / 2, 0.635 * H, 1.4
+    cx, cy, rad = (px0 + px1) / 2, 0.655 * H, 1.75
     x0, x1 = px0 + 0.8, px1 - 0.8
-    band = [(x0 + (x1 - x0) * i / 40.0, cy + 1.15 - 1.0 * abs(i / 20.0 - 1) ** 1.5) for i in range(41)]
+    band = [(x0 + (x1 - x0) * i / 40.0, cy + 0.95 - 0.8 * abs(i / 20.0 - 1) ** 1.5) for i in range(41)]
     pts = [(mm(x), mm(y)) for x, y in band]
     scroll = Image.new("L", (w, h), 0)
     ds = ImageDraw.Draw(scroll)
@@ -87,11 +87,11 @@ def mural(w, h, ppm):
     lit.paste(0, (0, 0), grow(disc, mm(0.3)))
     lit.paste(255, (0, 0), disc)
     keep.paste(255, (0, 0), grow(disc, mm(0.3) + gap))
-    lit.paste(0, (0, 0), place(lettering("1887", SANS, 0.9, 2.05, 8, thicken=0.04), cx, cy))
+    lit.paste(0, (0, 0), place(lettering("1887", SANS, 1.15, 2.7, 8, thicken=0.03), cx, cy))
 
     # lettering last, so it sits in front of everything as on the wall
-    for word in (place(lettering("WINDSOR", SLAB, 2.9, 8.0, 10), px0 + 3.4, 0.305 * H),
-                 place(lettering("THE", SLAB, 0.95, 1.9, 10), px0 + 1.0, 0.125 * H)):
+    for word in (place(lettering("WINDSOR", SLAB, 3.5, 10.1, 10), 0.5 * W, 0.285 * H),
+                 place(lettering("THE", SLAB, 0.95, 1.9, 10), px0 + 1.15, 0.095 * H)):
         lit.paste(255, (0, 0), grow(word, rim))
         lit.paste(0, (0, 0), word)
         keep.paste(255, (0, 0), grow(word, rim + gap))
