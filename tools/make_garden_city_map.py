@@ -26,6 +26,12 @@ ITALIC = "/usr/share/fonts/truetype/liberation/LiberationSerif-Italic.ttf"
 # line widths in mm at this scale (about 1 mm = 155 m); nothing thinner than the laser can hold cleanly
 # slate holds a light line down to about 0.3 mm and a dark gap down to about 0.26 mm, so nothing is finer than that
 MIN_LINE, MIN_GAP = 0.30, 0.26
+MIN_BLOCK = 0.9                       # blocks smaller than this (mm2, street centre to centre) are opened up
+EDGE_STUB = 3.5                       # scraps shorter than this (mm) that only poke in from the map edge are cut
+MAIN_WELD = 0.30                      # notches and slivers in the main roads narrower than twice this (mm) are filled
+HIGHWAY_WELD = 0.5                    # same for the trunk highway, whose twin carriageways leave long slivers
+MAIN_STUB = 3.0                       # main-road tails shorter than this (mm) that end in the open are cut
+DEAD_END = 30.0                        # minor streets that dead-end within this length (mm) are cut back to the junction
 STUB = 1.6                            # minor dead ends shorter than this (mm) are left out
 STREET_SPACING = 1.00                # minor streets closer than this (mm) to a parallel road are left out
 # bold solid main roads over a fine street grid
@@ -171,15 +177,48 @@ def prune_stubs(roads, xy, stub, tol=0.12):
         roads = [r for i, r in enumerate(roads) if i not in drop]
 
 
-def trim_spurs(roads, xy, stub):
-    """Join the minor streets into one network and snip off every dead-end spur shorter than `stub` mm,
-    so no little tails are left where a neighbouring street was thinned out."""
+def open_small_blocks(roads, xy, min_area):
+    """Where streets enclose a block smaller than `min_area` mm2 (it would engrave as a blob or a pinhole),
+    take out the longest minor street on its edge so the block joins its neighbour. Repeats until none are left."""
+    from shapely.geometry import LineString, Polygon as Pg
+    from shapely.ops import polygonize, linemerge
+    from shapely.strtree import STRtree
+    minor = ("residential", "unclassified", "living_street")
+    main = [r for r in roads if r[0] not in minor and len(r[1]) >= 2]
+    mains = unary_union([LineString(r[1]) for r in main])
+    net = unary_union([LineString(r[1]) for r in roads if r[0] in minor and len(r[1]) >= 2])
+    mm = lambda g: LineString(xy(list(g.coords))).length
+    for _ in range(40):
+        segs = list(getattr(unary_union([net, mains]), "geoms", []))
+        is_minor = [mains.distance(g.interpolate(0.5, normalized=True)) > 1e-9 for g in segs]
+        tree = STRtree(segs)
+        gone = set()
+        for face in polygonize(segs):
+            if Pg(xy(list(face.exterior.coords))).area >= min_area:
+                continue
+            edge = [i for i in tree.query(face) if is_minor[i]
+                    and face.exterior.distance(segs[i].interpolate(0.5, normalized=True)) < 1e-9]
+            if edge and not gone.intersection(edge):
+                gone.add(max(edge, key=lambda i: mm(segs[i])))
+        if not gone:
+            break
+        net = unary_union([g for i, g in enumerate(segs) if is_minor[i] and i not in gone])
+    net = linemerge(net) if net.geom_type != "LineString" else net
+    return main + [("residential", list(e.coords)) for e in getattr(net, "geoms", [net])]
+
+
+def trim_spurs(roads, xy, classes, stub, r_edge, tied=None):
+    """Join the roads of `classes` into one network and snip off every dead-end spur shorter than `stub` mm.
+    An end counts as tied down when it meets any other road or runs out past `r_edge` mm from the centre."""
     from shapely.geometry import LineString, Point as Pt
     from shapely.ops import linemerge
-    minor = ("residential", "unclassified", "living_street")
-    main = [r for r in roads if r[0] not in minor]
-    net = unary_union([LineString(r[1]) for r in roads if r[0] in minor and len(r[1]) >= 2])
-    mains = unary_union([LineString(r[1]) for r in main if len(r[1]) >= 2])
+    mine = [r for r in roads if r[0] in classes and len(r[1]) >= 2]
+    rest = [r for r in roads if r[0] not in classes and len(r[1]) >= 2]
+    if not mine:
+        return roads
+    net = unary_union([LineString(r[1]) for r in mine])
+    others = unary_union([LineString(r[1]) for r in rest])
+    disc = Pt(C, C).buffer(r_edge + 0.3, resolution=64)
     while True:
         net = linemerge(net) if net.geom_type != "LineString" else net
         edges = list(getattr(net, "geoms", [net]))
@@ -187,14 +226,25 @@ def trim_spurs(roads, xy, stub):
         for e in edges:
             for c in (e.coords[0], e.coords[-1]):
                 deg[c] = deg.get(c, 0) + 1
-        def loose(c):
-            return deg[c] == 1 and mains.distance(Pt(c)) > 1e-7
-        keep = [e for e in edges
-                if not ((loose(e.coords[0]) or loose(e.coords[-1])) and LineString(xy(list(e.coords))).length < stub)]
-        if len(keep) == len(edges):
+        def end(c):
+            """'tied' to another road, 'open' (loose inside the map) or 'out' (runs off the map edge)."""
+            x, y = xy([c])[0]
+            if math.hypot(x - C, y - C) >= r_edge:
+                return "out"
+            if deg[c] > 1 or others.distance(Pt(c)) <= 1e-7:
+                return "tied"
+            if tied is not None and tied.intersects(Pt(x, y)):
+                return "tied"
+            return "open"
+        def spur(e):
+            ends = {end(e.coords[0]), end(e.coords[-1])}
+            inside = LineString(xy(list(e.coords))).intersection(disc).length
+            return ("open" in ends and inside < stub) or ("out" in ends and inside < min(stub, EDGE_STUB))
+        keep = [e for e in edges if not spur(e)]
+        if len(keep) == len(edges) or not keep:
             break
         net = unary_union(keep)
-    return main + [("residential", list(e.coords)) for e in edges]
+    return rest + [(mine[0][0], list(e.coords)) for e in edges]
 
 
 def ring(r_out, r_in):
@@ -214,39 +264,77 @@ def main():
     mm_per_m = 2 * R_MAP / SPAN_M
     md.raw["roads"] = [r for r in md.raw["roads"] if r[0] != "service" and not r[0].endswith("_link")]
     n0 = len(md.raw["roads"])
-    md.raw["roads"] = thin_streets(md.raw["roads"], lambda pts: md.xy(pts, mm_per_m, C, C), STREET_SPACING)
-    md.raw["roads"] = prune_stubs(md.raw["roads"], lambda pts: md.xy(pts, mm_per_m, C, C), STUB)
-    md.raw["roads"] = trim_spurs(md.raw["roads"], lambda pts: md.xy(pts, mm_per_m, C, C), STUB)
-    print(f"streets: kept {len(md.raw['roads'])} of {n0} ways")
+    to_mm = lambda pts: md.xy(pts, mm_per_m, C, C)
+    minor = ("residential", "unclassified", "living_street")
     window = Point(C, C).buffer(R_MAP, resolution=96)
     md.raw["rails"] = []                                                  # no railway
-    # the river is built apart from the streets so its banks can be smoothed
+    md.raw["roads"] = [r for r in md.raw["roads"] if len(r[1]) >= 2]
     keep = {k: md.raw[k] for k in ("roads", "waterlines", "water_outer", "water_inner")}
-    md.raw["roads"] = []
-    md.raw["waterlines"] = [w for w in md.raw["waterlines"] if w[0] == "river"]   # no ditches or canals
-    water, _ = md.build(mm_per_m, C, C, 1.0, window)
-    # streets that run along the river bank would only smear into it
-    from shapely.geometry import LineString
-    bank = water.buffer(0.55)
-    def hugs(r):
-        ln = LineString(md.xy(r[1], mm_per_m, C, C))
-        return r[0] in ("residential", "unclassified", "living_street", "tertiary") and \
-            ln.intersection(bank).length > 0.4 * ln.length
-    keep["roads"] = [r for r in keep["roads"] if len(r[1]) < 2 or not hugs(r)]
-    md.raw.update(keep, waterlines=[], water_outer=[], water_inner=[])
-    roads, _ = md.build(mm_per_m, C, C, 1.0, window)
-    md.raw.update(keep)
 
     def no_pinholes(geom, mm2):
         """Fill dark holes too small to read as anything."""
         return unary_union([Polygon(p.exterior, [r for r in p.interiors if Polygon(r).area >= mm2])
                             for p in getattr(geom, "geoms", [geom]) if p.geom_type == "Polygon"])
 
+    # the river is built apart from the streets so its banks can be smoothed
+    md.raw["roads"] = []
+    md.raw["waterlines"] = [w for w in md.raw["waterlines"] if w[0] == "river"]   # no ditches or canals
+    water, _ = md.build(mm_per_m, C, C, 1.0, window)
+    # the main roads on their own: twin carriageways and their slivers are welded into one clean band
+    md.raw.update(keep, waterlines=[], water_outer=[], water_inner=[])
+    md.raw["roads"] = [r for r in keep["roads"] if r[0] not in minor]
+    mains, _ = md.build(mm_per_m, C, C, 1.0, window)
+    mains = mains.buffer(MAIN_WELD, resolution=4).buffer(-MAIN_WELD, resolution=4)
+
+    # streets that run along the river bank or tight beside a main road would only smear into it
+    bank, verge = water.buffer(0.55), mains.buffer(0.45)
+    def hugs(r):
+        ln = LineString(to_mm(r[1]))
+        if r[0] in minor and ln.intersection(verge).length > 0.6 * ln.length:
+            return True
+        return r[0] in minor + ("tertiary",) and ln.intersection(bank).length > 0.4 * ln.length
+    roads = [r for r in keep["roads"] if not hugs(r)]
+    roads = thin_streets(roads, to_mm, STREET_SPACING)
+    roads = prune_stubs(roads, to_mm, STUB)
+    roads = open_small_blocks(roads, to_mm, MIN_BLOCK)
+    for cls in ("tertiary", "secondary", "primary", "trunk", "motorway"):       # main roads: no short tails
+        roads = trim_spurs(roads, to_mm, (cls,), MAIN_STUB, R_MAP - 0.3)
+    # the main roads again, now without their tails; the streets are cut off where they meet a main road's edge,
+    # so nothing can run hidden inside one and leave a frayed end sticking out
+    md.raw["roads"] = [r for r in roads if r[0] not in minor]
+    mains, _ = md.build(mm_per_m, C, C, 1.0, window)
+    mains = no_pinholes(mains.buffer(MAIN_WELD, resolution=4).buffer(-MAIN_WELD, resolution=4), 0.35)
+    md.raw["roads"] = [r for r in roads if r[0] in ("trunk", "motorway")]
+    if md.raw["roads"]:
+        hwy, _ = md.build(mm_per_m, C, C, 1.0, window)
+        hwy = no_pinholes(hwy.buffer(HIGHWAY_WELD, resolution=4).buffer(-HIGHWAY_WELD, resolution=4), 1.0)
+        mains = unary_union([mains, hwy.intersection(window)])
+    back = lambda pts: [((x - C) / (md.kx * mm_per_m) + md.lon0, md.lat0 - (y - C) / (md.ky * mm_per_m)) for x, y in pts]
+    body, cut = mains.buffer(0.02), []
+    for r in roads:
+        if r[0] not in minor:
+            cut.append(r)
+            continue
+        rest = LineString(to_mm(r[1])).difference(body)
+        cut += [("residential", back(list(g.coords))) for g in getattr(rest, "geoms", [rest])
+                if g.geom_type == "LineString" and g.length > 0.3]
+    verge = mains.buffer(0.45)
+    cut = [r for r in cut if not (r[0] in minor and LineString(to_mm(r[1])).intersection(verge).length
+                                  > 0.6 * LineString(to_mm(r[1])).length)]          # frayed edges, not streets
+    shoulder = mains.buffer(0.75)                 # a piece that never leaves the shoulder is a sliver beside the road
+    cut = [r for r in cut if not (r[0] in minor and shoulder.contains(LineString(to_mm(r[1]))))]
+    roads = trim_spurs(cut, to_mm, minor, DEAD_END, R_MAP - 0.3, tied=mains.buffer(0.1))
+    print(f"streets: kept {len(roads)} of {n0} ways")
+    md.raw["roads"] = roads
+    roads, _ = md.build(mm_per_m, C, C, 1.0, window)
+    roads = unary_union([roads, mains])
+    md.raw.update(keep)
+
     water = no_pinholes(water.buffer(0.35, resolution=4).buffer(-0.35, resolution=4), 1.0).intersection(window)
     water = unary_union([g for g in getattr(water, "geoms", [water]) if g.area > 4.0])   # the river only, no ponds
     roads = roads.buffer(MIN_GAP / 2, resolution=3).buffer(-MIN_GAP / 2, resolution=3)   # gaps too fine to stay dark: closed
     roads = no_pinholes(roads, 0.14)
-    roads = unary_union([g for g in getattr(roads, "geoms", [roads]) if g.area > 2.5])   # no stray scraps
+    roads = max(getattr(roads, "geoms", [roads]), key=lambda g: g.area)     # one connected network, no islands
     roads = unary_union([roads, water])
 
     # north arrow in the open ground south of the river
