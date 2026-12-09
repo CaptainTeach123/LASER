@@ -23,7 +23,9 @@ SIGN = [(2250, 1780), (2250, 1241), (2783, 1094), (2783, 1780)]      # sign pane
 SIGN_SHADOW = [(2252, 1241), (2781, 1094), (2781, 1125), (2252, 1462)]   # canopy shadow that used to cross the sign
 CEILING_END = [(2145, 1090), (2792, 1090), (2252, 1234), (2145, 1240)]   # ceiling next to the sign, up to its edge
 CEILINGS = [[(1296, 1088), (2800, 1088), (2800, 1256), (1296, 1256)],  # flat canopy underside
-            [(785, 1420), (1300, 1090), (1300, 1256), (1010, 1420)]]   # sloped canopy underside
+            [(757, 1433), (1300, 1090), (1300, 1236), (884, 1470)],    # sloped canopy underside, to its lower tip
+            [(422, 1436), (758, 1434), (884, 1470), (872, 1480), (470, 1480), (440, 1452)]]  # soffit by ARRIVALS
+LAMP_GROW_MM, LAMP_RING_MM = 0.08, 0.17       # light fittings: a little larger, with one thin dark outline
 
 
 # Lettering is set fresh from a real font instead of using the redraw's hand-drawn letters.
@@ -109,10 +111,25 @@ def levels(sliver_mm=SLIVER_MM, keyline_mm=KEYLINE_MM, min_gap_mm=0.0):
     filled = cv2.morphologyEx((lvl == 1).astype("uint8"), cv2.MORPH_CLOSE, kk)
     lvl[ceiling & (filled == 1) & (lvl == 0)] = 1
     # light fittings: the small bright ovals in the ceiling, kept as solid shapes
-    n, lab, st, _ = cv2.connectedComponentsWithStats(((big > 150) & ceiling).astype("uint8"), connectivity=8)
-    small = np.zeros(n, bool)
-    small[1:] = (st[1:, cv2.CC_STAT_WIDTH] < 80 * UP) & (st[1:, cv2.CC_STAT_HEIGHT] < 45 * UP) & (st[1:, cv2.CC_STAT_AREA] > 60 * UP * UP)
-    lamps = cv2.morphologyEx(small[lab].astype("uint8"), cv2.MORPH_CLOSE, kk) == 1
+    k5 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5 * UP + 1,) * 2)
+    bright = cv2.morphologyEx(((big > 150) & ceiling).astype("uint8"), cv2.MORPH_CLOSE, k5)
+    n, lab, st, _ = cv2.connectedComponentsWithStats(bright, connectivity=8)
+    lamps, glints = np.zeros(lvl.shape, "uint8"), np.zeros(lvl.shape, "uint8")
+    for i in range(1, n):
+        x, y, w, h, a = st[i]
+        if not (w < 80 * UP and h < 45 * UP and a > 60 * UP * UP):
+            continue
+        pad = 8 * UP
+        sl = (slice(max(y - pad, 0), y + h + pad), slice(max(x - pad, 0), x + w + pad))
+        comp = (lab[sl] == i).astype("uint8")
+        rim = (cv2.dilate(comp, k5) == 1) & (comp == 0)
+        if (big[sl][rim] < 90).mean() > 0.5:            # a real fitting has a drawn outline; a glint does not
+            lamps[sl] |= comp
+        else:
+            glints[sl] |= comp
+    lamps = cv2.morphologyEx(lamps, cv2.MORPH_CLOSE, kk)
+    lvl[(cv2.dilate(glints, kk) == 1) & ceiling & (lamps == 0)] = 1      # stray highlights: plain ceiling
+    solid = cv2.morphologyEx((lvl >= 1).astype("uint8"), cv2.MORPH_CLOSE, kk) == 1
     # the sign panel goes solid light so its dark lettering stays readable (only the panel, not the ceiling above it)
     lvl[poly(SIGN) & (lvl == 1)] = 2
     x0, x1, y0, y1 = (v * UP for v in SIGN_BOX)
@@ -132,11 +149,17 @@ def levels(sliver_mm=SLIVER_MM, keyline_mm=KEYLINE_MM, min_gap_mm=0.0):
     # a thin dark keyline between hatched areas and solid light shapes keeps the light shapes crisp
     wide &= 1 - cv2.dilate(white, disc(keyline_mm))
     lvl[(grey == 1) & (wide == 0)] = 0
+    # fittings last: solid light, slightly enlarged, one thin outline, flat ceiling right up to it
+    lamps = cv2.dilate(lamps, disc(LAMP_GROW_MM)) == 1
+    near = cv2.dilate(lamps.astype("uint8"), disc(LAMP_RING_MM + keyline_mm + 0.2)) == 1
+    ring = (cv2.dilate(lamps.astype("uint8"), disc(LAMP_RING_MM)) == 1) & ~lamps
+    lvl[near & ceiling & solid & (lvl == 0)] = 1
+    lvl[ring] = 0
     lvl[lamps] = 2
     if min_gap_mm:      # dark lines between engraved areas: fatten hairlines so the burn does not close them up
         dark = (lvl == 0).astype("uint8")
         hair = dark & (1 - cv2.morphologyEx(dark, cv2.MORPH_OPEN, disc(min_gap_mm / 2)))
-        lvl[(cv2.dilate(hair, disc(min_gap_mm / 4)) == 1) & ~lamps] = 0
+        lvl[(cv2.dilate(hair, disc(min_gap_mm / 4)) == 1) & ~near] = 0
     return lvl
 
 
