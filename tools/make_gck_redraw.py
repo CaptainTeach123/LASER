@@ -16,6 +16,7 @@ from make_gck_bold import simulate
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UP = 2                       # 5760 px across: about 60 px per mm
 HATCH_MM, LINE_MM = 0.60, 0.20   # mid tone about one third lit, so it sits clearly below the solid light areas
+MID_GREY = 128                    # pixel value of the mid tone in the greyscale bitmap (0 = full power)
 MIN_LINE_MM = 0.32                # light lines thinner than this are fattened up to it (hairlines vanish on slate)
 SLIVER_MM, KEYLINE_MM = 0.75, 0.13
 SIGN = (2250, 2785, 1100, 1780)   # x0, x1, y0, y1 of the sign panel in the redraw, px
@@ -166,6 +167,18 @@ def tones():
     save("gck_airport_tones_mid_only.svg", [("mid-LOW-POWER", "#ff8000", mid + dots)])
     lvl[fill(lvl.shape, [p for _, ps in sign for p in ps])] = 0
     lvl[fill(lvl.shape, [p for _, ps in banner for p in ps])] = 2
+    # greyscale bitmap for xTool Studio's Grayscale mode: darker pixel = more power = lighter mark on slate
+    px = 2400
+    g = np.array([255, MID_GREY, 0], "uint8")[cv2.resize(lvl, (px, px), interpolation=cv2.INTER_NEAREST)]
+    dpi = px / (SIZE_MM / 25.4)
+    Image.fromarray(g).save(os.path.join(OUT, "gck_airport_tones_LASER.png"), dpi=(dpi, dpi))
+    # test strip: ten patches from 10% to 100% black, 8 mm each, to find which grey gives the mid tone you want
+    n, pp = 10, 200
+    strip = np.full((pp + 40, n * pp + 40), 255, "uint8")
+    for i in range(n):
+        strip[20:20 + pp, 20 + i * pp + 10:20 + (i + 1) * pp - 10] = 255 - int(255 * (i + 1) / n)
+    sd = pp / (8 / 25.4)
+    Image.fromarray(strip).save(os.path.join(OUT, "grey_test_strip_LASER.png"), dpi=(sd, sd))
     small = cv2.resize(lvl, (1600, 1600), interpolation=cv2.INTER_AREA)
     base, lit = np.array([50, 53, 56.0]), np.array([196, 198, 197.0])
     flat = (base + (lit - base) * np.array([0, 0.42, 1.0])[small][..., None]).astype("uint8")

@@ -154,3 +154,6 @@ Map data (c) OpenStreetMap contributors.
 
 `coasters/garden_city/gck_airport_tones.svg` has two solid layers and no hatch lines: black = light areas (full engrave power),
 orange `#ff8000` = mid tone (engrave at lower power). `_light_only` and `_mid_only` are the same layers as separate files.
+`gck_airport_tones_LASER.png` is the same picture as a 3-level greyscale bitmap (2400 px, 95 mm) for xTool Studio's Grayscale
+bitmap mode: darker pixel = more power. `grey_test_strip_LASER.png` (ten patches, 10-100% black, about 81.6 x 9.6 mm) is for
+finding the grey that gives the mid tone you want; set it with `MID_GREY` in `tools/make_gck_redraw.py`.
