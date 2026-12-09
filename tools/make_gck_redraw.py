@@ -19,7 +19,9 @@ HATCH_MM, LINE_MM = 0.60, 0.20   # mid tone about one third lit, so it sits clea
 MID_GREY = 128                    # pixel value of the mid tone in the greyscale bitmap (0 = full power)
 MIN_LINE_MM = 0.32                # light lines thinner than this are fattened up to it (hairlines vanish on slate)
 SLIVER_MM, KEYLINE_MM = 0.75, 0.13
-SIGN = (2250, 2785, 1100, 1780)   # x0, x1, y0, y1 of the sign panel in the redraw, px
+SIGN = [(2250, 1780), (2250, 1442), (2785, 1130), (2785, 1780)]      # sign panel outline in the redraw, px
+CEILINGS = [[(1296, 1088), (2800, 1088), (2800, 1256), (1296, 1256)],  # flat canopy underside
+            [(785, 1420), (1300, 1090), (1300, 1256), (1010, 1420)]]   # sloped canopy underside
 
 
 # Lettering is set fresh from a real font instead of using the redraw's hand-drawn letters.
@@ -93,10 +95,21 @@ def levels(sliver_mm=SLIVER_MM, keyline_mm=KEYLINE_MM, min_gap_mm=0.0):
     big = cv2.resize(g, None, fx=UP, fy=UP, interpolation=cv2.INTER_CUBIC)
     big = cv2.GaussianBlur(big, (0, 0), 1.6)            # rounds off the pixel stair-steps only
     lvl = (big > 60).astype("uint8") + (big > 205).astype("uint8")
-    # the sign panel goes solid light so its dark lettering stays readable (hatching would break it up)
-    x0, x1, y0, y1 = (v * UP for v in SIGN)
-    panel = lvl[y0:y1, x0:x1]
-    panel[panel == 1] = 2
+    poly = lambda pts: cv2.fillPoly(np.zeros(lvl.shape, "uint8"), [np.array(pts, np.int32) * UP], 1).astype(bool)
+    # canopy ceiling: drop the thin plank lines so it is one flat mid tone with clean bright light fittings
+    ceiling = np.zeros(lvl.shape, bool)
+    for pts in CEILINGS:
+        ceiling |= poly(pts)
+    kk = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11 * UP + 1,) * 2)
+    filled = cv2.morphologyEx((lvl == 1).astype("uint8"), cv2.MORPH_CLOSE, kk)
+    lvl[ceiling & (filled == 1) & (lvl == 0)] = 1
+    # light fittings: the small bright ovals in the ceiling, kept as solid shapes
+    n, lab, st, _ = cv2.connectedComponentsWithStats(((big > 150) & ceiling).astype("uint8"), connectivity=8)
+    small = np.zeros(n, bool)
+    small[1:] = (st[1:, cv2.CC_STAT_WIDTH] < 80 * UP) & (st[1:, cv2.CC_STAT_HEIGHT] < 45 * UP) & (st[1:, cv2.CC_STAT_AREA] > 60 * UP * UP)
+    lamps = cv2.morphologyEx(small[lab].astype("uint8"), cv2.MORPH_CLOSE, kk) == 1
+    # the sign panel goes solid light so its dark lettering stays readable (only the panel, not the ceiling above it)
+    lvl[poly(SIGN) & (lvl == 1)] = 2
     x0, x1, y0, y1 = (v * UP for v in SIGN_BOX)
     lvl[y0:y1, x0:x1] = 2                               # old sign lettering out
     for box in BANNER_BOXES:
@@ -114,10 +127,11 @@ def levels(sliver_mm=SLIVER_MM, keyline_mm=KEYLINE_MM, min_gap_mm=0.0):
     # a thin dark keyline between hatched areas and solid light shapes keeps the light shapes crisp
     wide &= 1 - cv2.dilate(white, disc(keyline_mm))
     lvl[(grey == 1) & (wide == 0)] = 0
+    lvl[lamps] = 2
     if min_gap_mm:      # dark lines between engraved areas: fatten hairlines so the burn does not close them up
         dark = (lvl == 0).astype("uint8")
         hair = dark & (1 - cv2.morphologyEx(dark, cv2.MORPH_OPEN, disc(min_gap_mm / 2)))
-        lvl[cv2.dilate(hair, disc(min_gap_mm / 4)) == 1] = 0
+        lvl[(cv2.dilate(hair, disc(min_gap_mm / 4)) == 1) & ~lamps] = 0
     return lvl
 
 
