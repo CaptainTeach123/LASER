@@ -88,7 +88,7 @@ def fill(shape, polys):
     return m.astype(bool)
 
 
-def levels(sliver_mm=SLIVER_MM):
+def levels(sliver_mm=SLIVER_MM, keyline_mm=KEYLINE_MM, min_gap_mm=0.0):
     g = cv2.imread(os.path.join(ROOT, "assets", "gck_airport_redraw.png"), cv2.IMREAD_GRAYSCALE)
     big = cv2.resize(g, None, fx=UP, fy=UP, interpolation=cv2.INTER_CUBIC)
     big = cv2.GaussianBlur(big, (0, 0), 1.6)            # rounds off the pixel stair-steps only
@@ -112,8 +112,12 @@ def levels(sliver_mm=SLIVER_MM):
     wide = cv2.morphologyEx(grey, cv2.MORPH_OPEN, disc(sliver_mm / 2))
     wide = cv2.dilate(wide, disc(sliver_mm / 4)) & grey
     # a thin dark keyline between hatched areas and solid light shapes keeps the light shapes crisp
-    wide &= 1 - cv2.dilate(white, disc(KEYLINE_MM))
+    wide &= 1 - cv2.dilate(white, disc(keyline_mm))
     lvl[(grey == 1) & (wide == 0)] = 0
+    if min_gap_mm:      # dark lines between engraved areas: fatten hairlines so the burn does not close them up
+        dark = (lvl == 0).astype("uint8")
+        hair = dark & (1 - cv2.morphologyEx(dark, cv2.MORPH_OPEN, disc(min_gap_mm / 2)))
+        lvl[cv2.dilate(hair, disc(min_gap_mm / 4)) == 1] = 0
     return lvl
 
 
@@ -153,7 +157,7 @@ def main():
 
 def tones():
     """No hatching: the mid tone is its own solid layer, to be engraved at lower power than the light layer."""
-    lvl = levels(sliver_mm=0.3)
+    lvl = levels(sliver_mm=0.3, keyline_mm=0.24, min_gap_mm=0.26)
     k = SIZE_MM / lvl.shape[0]
     sign, banner = lettering()
     text_d = "".join(d for d, _ in sign + banner)
@@ -185,6 +189,8 @@ def tones():
     sheet = np.full((1720, 1720, 3), (233, 228, 220), "uint8")
     sheet[60:1660, 60:1660] = flat
     Image.fromarray(sheet).save(os.path.join(ROOT, "previews", "gck_airport_tones.png"))
+    one = np.where((small > 0)[..., None], np.array([150, 120, 85], "uint8"), np.array([190, 190, 190], "uint8"))
+    Image.fromarray(one.astype("uint8")).save(os.path.join(ROOT, "previews", "gck_airport_tones_studio_style.png"))
 
 
 if __name__ == "__main__":
