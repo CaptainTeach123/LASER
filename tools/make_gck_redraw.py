@@ -28,8 +28,8 @@ CEILINGS = [[(1296, 1088), (2800, 1088), (2800, 1256), (1296, 1256)],  # flat ca
 # the real building has ONE straight row of downlights along the sloped soffit (photo), not the redraw's two rows
 SLOPE_LAMPS = [(x, 1402 - 0.5975 * (x - 900)) for x in (960, 1090, 1220)]
 SLOPE_LAMP = (17, 10, -31)                     # semi-axes px, angle
-# the same single row carries on along the flat canopy (two fittings sit hidden behind the DEPARTURES panel)
-FLAT_LAMPS = [(1450, 1158), (2420, 1117)]
+# the same single row carries on along the flat canopy (none over the sign)
+FLAT_LAMPS = [(1450, 1158)]
 FLAT_LAMP = (20, 8, -3)
 LAMP_GROW_MM, LAMP_RING_MM = 0.08, 0.17       # light fittings: a little larger, with one thin dark outline
 
