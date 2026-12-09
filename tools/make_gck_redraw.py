@@ -19,7 +19,9 @@ HATCH_MM, LINE_MM = 0.60, 0.20   # mid tone about one third lit, so it sits clea
 MID_GREY = 128                    # pixel value of the mid tone in the greyscale bitmap (0 = full power)
 MIN_LINE_MM = 0.32                # light lines thinner than this are fattened up to it (hairlines vanish on slate)
 SLIVER_MM, KEYLINE_MM = 0.75, 0.13
-SIGN = [(2250, 1780), (2250, 1442), (2785, 1130), (2785, 1780)]      # sign panel outline in the redraw, px
+SIGN = [(2250, 1780), (2250, 1241), (2783, 1094), (2783, 1780)]      # sign panel outline in the redraw, px
+SIGN_SHADOW = [(2252, 1241), (2781, 1094), (2781, 1125), (2252, 1462)]   # canopy shadow that used to cross the sign
+CEILING_END = [(2145, 1090), (2792, 1090), (2252, 1234), (2145, 1240)]   # ceiling next to the sign, up to its edge
 CEILINGS = [[(1296, 1088), (2800, 1088), (2800, 1256), (1296, 1256)],  # flat canopy underside
             [(785, 1420), (1300, 1090), (1300, 1256), (1010, 1420)]]   # sloped canopy underside
 
@@ -97,6 +99,9 @@ def levels(sliver_mm=SLIVER_MM, keyline_mm=KEYLINE_MM, min_gap_mm=0.0):
     lvl = (big > 60).astype("uint8") + (big > 205).astype("uint8")
     poly = lambda pts: cv2.fillPoly(np.zeros(lvl.shape, "uint8"), [np.array(pts, np.int32) * UP], 1).astype(bool)
     # canopy ceiling: drop the thin plank lines so it is one flat mid tone with clean bright light fittings
+    # no canopy shadow across the sign: the ceiling ends on one straight edge and the dark triangle below it goes light
+    lvl[poly(CEILING_END) & (lvl == 0)] = 1
+    lvl[poly(SIGN_SHADOW)] = 2
     ceiling = np.zeros(lvl.shape, bool)
     for pts in CEILINGS:
         ceiling |= poly(pts)
