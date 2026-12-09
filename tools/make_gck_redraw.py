@@ -26,8 +26,11 @@ CEILINGS = [[(1296, 1088), (2800, 1088), (2800, 1256), (1296, 1256)],  # flat ca
             [(757, 1433), (1300, 1090), (1300, 1236), (884, 1470)],    # sloped canopy underside, to its lower tip
             [(422, 1436), (758, 1434), (884, 1470), (872, 1480), (470, 1480), (440, 1452)]]  # soffit by ARRIVALS
 # the real building has ONE straight row of downlights along the sloped soffit (photo), not the redraw's two rows
-SLOPE_LAMPS = [(x, 1402 - 0.5975 * (x - 900)) for x in (930, 1010, 1090, 1170, 1250)]
+SLOPE_LAMPS = [(x, 1402 - 0.5975 * (x - 900)) for x in (960, 1090, 1220)]
 SLOPE_LAMP = (17, 10, -31)                     # semi-axes px, angle
+# the same single row carries on along the flat canopy (two fittings sit hidden behind the DEPARTURES panel)
+FLAT_LAMPS = [(1450, 1158), (2420, 1117)]
+FLAT_LAMP = (20, 8, -3)
 LAMP_GROW_MM, LAMP_RING_MM = 0.08, 0.17       # light fittings: a little larger, with one thin dark outline
 
 
@@ -134,9 +137,14 @@ def levels(sliver_mm=SLIVER_MM, keyline_mm=KEYLINE_MM, min_gap_mm=0.0):
     slope = cv2.erode(poly(CEILINGS[1]).astype("uint8"), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (16 * UP + 1,) * 2)) == 1
     lvl[slope] = 1                                      # drawn fittings out, plain ceiling
     lamps[slope] = 0
-    a, b, ang = SLOPE_LAMP
-    for x, y in SLOPE_LAMPS:
-        cv2.ellipse(lamps, (int(x * UP), int(y * UP)), (a * UP, b * UP), ang, 0, 360, 1, -1)
+    flat = poly(CEILINGS[0]) | poly(CEILINGS[2])       # drawn fittings out everywhere: one sparse row only
+    old = (lamps == 1) & flat
+    grown = cv2.dilate(old.astype("uint8"), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (19 * UP + 1,) * 2)) == 1
+    lvl[(grown & flat & (lvl == 0)) | old] = 1
+    lamps[flat] = 0
+    for pts, (a, b, ang) in ((SLOPE_LAMPS, SLOPE_LAMP), (FLAT_LAMPS, FLAT_LAMP)):
+        for x, y in pts:
+            cv2.ellipse(lamps, (int(x * UP), int(y * UP)), (a * UP, b * UP), ang, 0, 360, 1, -1)
     lvl[(cv2.dilate(glints, kk) == 1) & ceiling & (lamps == 0)] = 1      # stray highlights: plain ceiling
     solid = cv2.morphologyEx((lvl >= 1).astype("uint8"), cv2.MORPH_CLOSE, kk) == 1
     # the sign panel goes solid light so its dark lettering stays readable (only the panel, not the ceiling above it)
