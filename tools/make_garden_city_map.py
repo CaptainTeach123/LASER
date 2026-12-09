@@ -26,7 +26,8 @@ ITALIC = "/usr/share/fonts/truetype/liberation/LiberationSerif-Italic.ttf"
 # line widths in mm at this scale (about 1 mm = 155 m); nothing thinner than the laser can hold cleanly
 # slate holds a light line down to about 0.3 mm and a dark gap down to about 0.26 mm, so nothing is finer than that
 MIN_LINE, MIN_GAP = 0.30, 0.26
-STREET_SPACING = 0.80                # minor streets closer than this (mm) to a parallel road are left out
+STUB = 1.6                            # minor dead ends shorter than this (mm) are left out
+STREET_SPACING = 1.00                # minor streets closer than this (mm) to a parallel road are left out
 # bold solid main roads over a fine street grid
 mc.WIDTHS = {"motorway": 0.85, "trunk": 0.85, "primary": 0.8, "secondary": 0.6, "tertiary": 0.44,
              "residential": 0.25, "unclassified": 0.25, "living_street": 0.25,
@@ -141,6 +142,61 @@ def thin_streets(roads, xy, spacing):
     return kept
 
 
+def prune_stubs(roads, xy, stub, tol=0.12):
+    """Drop minor streets that are short dead ends (under `stub` mm with a loose end) or touch nothing at all,
+    and straighten the small wobbles out of the rest. Repeats until nothing more falls off."""
+    from shapely.geometry import LineString, Point as Pt
+    from shapely.strtree import STRtree
+    minor = ("residential", "unclassified", "living_street")
+    roads = [r for r in roads if len(r[1]) >= 2]
+    while True:
+        lines = [LineString(xy(r[1])) for r in roads]
+        tree = STRtree(lines)
+        drop = set()
+        for i, (r, ln) in enumerate(zip(roads, lines)):
+            if r[0] not in minor:
+                continue
+            ends = [Pt(ln.coords[0]), Pt(ln.coords[-1])]
+            loose = sum(not any(j != i and lines[j].distance(e) < tol for j in tree.query(e.buffer(tol)))
+                        for e in ends)
+            closed = ends[0].distance(ends[1]) < tol
+            if closed and ln.length < 4 * stub:
+                drop.add(i)                                   # tiny loops and turning circles
+            elif loose == 2 and ln.length < 6 * stub:
+                drop.add(i)
+            elif loose >= 1 and ln.length < stub:
+                drop.add(i)
+        if not drop:
+            return roads
+        roads = [r for i, r in enumerate(roads) if i not in drop]
+
+
+def trim_spurs(roads, xy, stub):
+    """Join the minor streets into one network and snip off every dead-end spur shorter than `stub` mm,
+    so no little tails are left where a neighbouring street was thinned out."""
+    from shapely.geometry import LineString, Point as Pt
+    from shapely.ops import linemerge
+    minor = ("residential", "unclassified", "living_street")
+    main = [r for r in roads if r[0] not in minor]
+    net = unary_union([LineString(r[1]) for r in roads if r[0] in minor and len(r[1]) >= 2])
+    mains = unary_union([LineString(r[1]) for r in main if len(r[1]) >= 2])
+    while True:
+        net = linemerge(net) if net.geom_type != "LineString" else net
+        edges = list(getattr(net, "geoms", [net]))
+        deg = {}
+        for e in edges:
+            for c in (e.coords[0], e.coords[-1]):
+                deg[c] = deg.get(c, 0) + 1
+        def loose(c):
+            return deg[c] == 1 and mains.distance(Pt(c)) > 1e-7
+        keep = [e for e in edges
+                if not ((loose(e.coords[0]) or loose(e.coords[-1])) and LineString(xy(list(e.coords))).length < stub)]
+        if len(keep) == len(edges):
+            break
+        net = unary_union(keep)
+    return main + [("residential", list(e.coords)) for e in edges]
+
+
 def ring(r_out, r_in):
     return Point(C, C).buffer(r_out, resolution=96).difference(Point(C, C).buffer(r_in, resolution=96))
 
@@ -159,13 +215,24 @@ def main():
     md.raw["roads"] = [r for r in md.raw["roads"] if r[0] != "service" and not r[0].endswith("_link")]
     n0 = len(md.raw["roads"])
     md.raw["roads"] = thin_streets(md.raw["roads"], lambda pts: md.xy(pts, mm_per_m, C, C), STREET_SPACING)
+    md.raw["roads"] = prune_stubs(md.raw["roads"], lambda pts: md.xy(pts, mm_per_m, C, C), STUB)
+    md.raw["roads"] = trim_spurs(md.raw["roads"], lambda pts: md.xy(pts, mm_per_m, C, C), STUB)
     print(f"streets: kept {len(md.raw['roads'])} of {n0} ways")
     window = Point(C, C).buffer(R_MAP, resolution=96)
     md.raw["rails"] = []                                                  # no railway
     # the river is built apart from the streets so its banks can be smoothed
     keep = {k: md.raw[k] for k in ("roads", "waterlines", "water_outer", "water_inner")}
     md.raw["roads"] = []
+    md.raw["waterlines"] = [w for w in md.raw["waterlines"] if w[0] == "river"]   # no ditches or canals
     water, _ = md.build(mm_per_m, C, C, 1.0, window)
+    # streets that run along the river bank would only smear into it
+    from shapely.geometry import LineString
+    bank = water.buffer(0.55)
+    def hugs(r):
+        ln = LineString(md.xy(r[1], mm_per_m, C, C))
+        return r[0] in ("residential", "unclassified", "living_street", "tertiary") and \
+            ln.intersection(bank).length > 0.4 * ln.length
+    keep["roads"] = [r for r in keep["roads"] if len(r[1]) < 2 or not hugs(r)]
     md.raw.update(keep, waterlines=[], water_outer=[], water_inner=[])
     roads, _ = md.build(mm_per_m, C, C, 1.0, window)
     md.raw.update(keep)
