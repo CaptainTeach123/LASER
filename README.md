@@ -143,3 +143,9 @@ Regenerate with `python3 tools/make_gck_slate.py`.
 `jigs/coaster_4x4_jig_10up.svg` (582.5 x 240.2 mm, 10 pockets), `_4up.svg` and `_1up.svg`, made by `tools/make_jig.py [coaster_mm] [clearance_mm]`.
 Pockets are 102.1 mm (101.6 mm coaster + 0.5 mm clearance) on a 114.1 mm pitch, first pocket 12 mm in from the top-left corner. Red = cut, blue = corner mark.
 The `_wide` versions (8-up 504.4 x 276.2 mm, 4-up, 1-up) have a 30 mm outer border, to leave room for the ArUco codes xTool Studio adds itself in jig mode.
+
+## Garden City, KS map seal (slate)
+
+`coasters/garden_city_map/garden_city_map_slate.svg` - 100 mm, engrave only, one black layer. Real OpenStreetMap streets
+(`data/garden_city_osm.json.gz`), lettering on arcs converted to paths. Built by `tools/make_garden_city_map.py`.
+Map data (c) OpenStreetMap contributors.
