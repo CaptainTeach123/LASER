@@ -115,10 +115,13 @@ AXE_HEAD = [(29.9, 15.2), (28.6, 16.6), (27.4, 18.0), (26.2, 19.3), (25.0, 20.5)
             (17.8, 35.3), (17.1, 37.6), (16.4, 41.3), (15.2, 41.6), (10.1, 37.5), (5.7, 32.6), (5.6, 31.9),
             (19.5, 17.8), (21.0, 16.3), (22.6, 15.2), (24.5, 14.5), (26.5, 14.2), (28.5, 14.3)]          # hook, top curve
 AXE_BEVEL = [(10.3, 28.9), (18.7, 37.1)]                 # line dividing the blade from the flat of the head
-# the handle shows in two stretches (the middle is hidden behind the badge), each read off the mock-up:
-AXE_UPPER = ((26.5, 26.5), (0.66, 0.75), 1.75)           # below the head: point on the centre line, direction, half-width
-AXE_LOWER = ((72.78, 78.75), (-0.568, -0.823))            # far end: tip, direction back up towards the badge
-AXE_LOWER_W = [(0.5, 2.6), (1.5, 3.3), (3.0, 3.5), (6.0, 3.0), (10.0, 2.4), (14.0, 1.95), (18.0, 1.65), (34.0, 1.65)]
+# the handle shows in two places, as in the mock-up: a thick neck under the head, and the far end, which runs up
+# the slot between two arms of the cross and tapers to a point there
+AXE_NECK = ((23.2, 29.7), (0.69, 0.72), 3.1)             # point on the head's lower edge, direction, half-width
+AXE_TIP, AXE_DIR = (72.78, 79.0), (-0.568, -0.823)       # far end and the direction back up the slot
+AXE_BULB, AXE_BULB_W = 3.2, 3.6                          # rounded end: length and half-width
+AXE_TAPER = [(3.2, 3.6), (12.0, 1.7), (18.0, 0.85), (34.0, 0.75)]       # distance from the end, half-width
+AXE_FRONT_R = 20.2                                       # the far end lies in front of the cross out to this radius
 
 
 def axes_mask(n, ppm):
@@ -146,17 +149,25 @@ def axes_mask(n, ppm):
         return unary_union([shape.difference(shape.buffer(-AXE_LINE_MM)), inner])
 
     head = Polygon(AXE_HEAD).buffer(0.25).buffer(-0.5).buffer(0.25)        # corners rounded off a little
-    (px, py), (dx, dy), hw = AXE_UPPER
-    upper = LineString([(px - 6 * dx, py - 6 * dy), (px + 30 * dx, py + 30 * dy)]).buffer(hw, cap_style=2)
-    upper = upper.difference(head.buffer(AXE_GAP_MM))                      # the head sits in front of the handle
-    (tx, ty), (ux, uy) = AXE_LOWER
-    side = lambda sgn: [(tx + ux * t - sgn * uy * w, ty + uy * t + sgn * ux * w) for t, w in AXE_LOWER_W]
-    lower = Polygon(side(1) + side(-1)[::-1]).buffer(1.2).buffer(-1.2)
+    (nx, ny), (dx, dy), hw = AXE_NECK
+    neck = LineString([(nx - 4 * dx, ny - 4 * dy), (nx + 12 * dx, ny + 12 * dy)]).buffer(hw, cap_style=2)
+    neck = neck.difference(head.buffer(AXE_GAP_MM))                        # the head sits in front of the handle
+    (tx, ty), (ux, uy) = AXE_TIP, AXE_DIR
+
+    def half_width(t):
+        if t < AXE_BULB:                                                   # rounded bulb end
+            return AXE_BULB_W * (1 - ((AXE_BULB - t) / AXE_BULB) ** 2.4) ** (1 / 2.4)
+        for (t0, w0), (t1, w1) in zip(AXE_TAPER, AXE_TAPER[1:]):           # smooth taper
+            if t <= t1:
+                return w1 + (w0 - w1) * (0.5 + 0.5 * math.cos(math.pi * (t - t0) / (t1 - t0)))
+        return AXE_TAPER[-1][1]
+
+    ts = [34 - i * 34 / 400 for i in range(400)] + [0.03]
+    side = lambda sgn: [(tx + ux * t - sgn * uy * half_width(t), ty + uy * t + sgn * ux * half_width(t)) for t in ts]
+    end = Polygon(side(1) + side(-1)[::-1]).buffer(0)
     bevel = LineString(AXE_BEVEL).buffer(0.18, cap_style=2)
-    left = unary_union([outlined(head, bevel), outlined(upper), outlined(lower)])
-    both = unary_union([left, scale(left, xfact=-1, origin=(RING_C[0], 0))])
-    whole = unary_union([head, upper, lower])
-    return raster(both), raster(unary_union([whole, scale(whole, xfact=-1, origin=(RING_C[0], 0))]))
+    both = lambda g: raster(unary_union([g, scale(g, xfact=-1, origin=(RING_C[0], 0))]))
+    return both(unary_union([outlined(head, bevel), outlined(neck)])), both(outlined(end)), both(end)
 
 
 def levels():
@@ -201,12 +212,12 @@ def levels():
 
     # the axes are drawn from clean geometry laid over the mock-up's axes (no traced wobble, no mottled shading)
     cross = (cv2.GaussianBlur(cross.astype("float32"), (0, 0), 0.2 * ppm) > 0.5).astype("uint8")
-    # they pass behind the badge: only what lies outside the cross (with the slots between its arms closed up) is drawn
-    axes, sil = axes_mask(n, ppm)
-    hull = cv2.morphologyEx(cross, cv2.MORPH_CLOSE, disc(1.3))
-    zone = 1 - cv2.dilate(hull, disc(AXE_GAP_MM))
-    light = (light & cross) | (axes & zone)
-    room = np.zeros_like(light)
+    # heads and necks sit behind the cross; the far ends lie in front of it, with the cross outline cut back around them
+    behind, ends, ends_sil = axes_mask(n, ppm)
+    yy, xx = np.mgrid[0:n, 0:n]
+    front = (np.hypot(xx / ppm - RING_C[0], yy / ppm - RING_C[1]) > AXE_FRONT_R).astype("uint8")
+    room = cv2.dilate(ends_sil, disc(AXE_GAP_MM)) & front
+    light = (light & cross & (1 - room)) | (behind & (1 - cv2.dilate(cross, disc(AXE_GAP_MM)))) | (ends & front)
 
     # mid tone: the dark panels of the four arms, found by shape (the mock-up's shading is too faint to threshold)
     c, l, st_, cen = cv2.connectedComponentsWithStats((1 - light) & cross, connectivity=8)
