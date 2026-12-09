@@ -258,15 +258,16 @@ def star(angle_deg, r, big=2.3 * K, small=0.62):
                      cy + (big if i % 2 == 0 else small) * math.sin(i * math.pi / 4)) for i in range(8)])
 
 
-def main():
-    serif, italic = Face(SERIF), Face(ITALIC)
-    md = mc.MapData(os.path.join(ROOT, "data", "garden_city_osm.json.gz"), LAT0, LON0)
-    mm_per_m = 2 * R_MAP / SPAN_M
+def build_streets(lat0, lon0, mm_per_m, window, r_edge, side_streets=True):
+    """Streets and river as one engrave polygon, cleaned for slate, clipped to `window` (mm, centred on C, C).
+    r_edge: beyond this distance from the centre a road end counts as leaving the map."""
+    md = mc.MapData(os.path.join(ROOT, "data", "garden_city_osm.json.gz"), lat0, lon0)
     md.raw["roads"] = [r for r in md.raw["roads"] if not r[0].endswith("_link")]   # service lanes stay, ramps go
+    if not side_streets:
+        md.raw["roads"] = [r for r in md.raw["roads"] if r[0] in ("motorway", "trunk", "primary", "secondary", "tertiary")]
     n0 = len(md.raw["roads"])
     to_mm = lambda pts: md.xy(pts, mm_per_m, C, C)
     minor = ("residential", "unclassified", "living_street", "service")
-    window = Point(C, C).buffer(R_MAP, resolution=96)
     md.raw["rails"] = []                                                  # no railway
     md.raw["roads"] = [r for r in md.raw["roads"] if len(r[1]) >= 2]
     keep = {k: md.raw[k] for k in ("roads", "waterlines", "water_outer", "water_inner")}
@@ -298,7 +299,7 @@ def main():
     roads = prune_stubs(roads, to_mm, STUB)
     roads = open_small_blocks(roads, to_mm, MIN_BLOCK)
     for cls in ("tertiary", "secondary", "primary", "trunk", "motorway"):       # main roads: no short tails
-        roads = trim_spurs(roads, to_mm, (cls,), MAIN_STUB, R_MAP - 0.3)
+        roads = trim_spurs(roads, to_mm, (cls,), MAIN_STUB, r_edge)
     # the main roads again, now without their tails; the streets are cut off where they meet a main road's edge,
     # so nothing can run hidden inside one and leave a frayed end sticking out
     md.raw["roads"] = [r for r in roads if r[0] not in minor]
@@ -322,7 +323,7 @@ def main():
     shoulder = mains.buffer(0.75)                 # a piece that never leaves the shoulder is a sliver beside the road
     cut = [r for r in cut if not (r[0] in minor and LineString(to_mm(r[1])).length > 2.0
                                   and shoulder.contains(LineString(to_mm(r[1]))))]   # short cross streets are fine
-    roads = trim_spurs(cut, to_mm, minor, DEAD_END, R_MAP - 0.3, tied=mains.buffer(0.1))
+    roads = trim_spurs(cut, to_mm, minor, DEAD_END, r_edge, tied=mains.buffer(0.1))
     print(f"streets: kept {len(roads)} of {n0} ways")
     md.raw["roads"] = roads
     roads, _ = md.build(mm_per_m, C, C, 1.0, window)
@@ -335,6 +336,12 @@ def main():
     roads = no_pinholes(roads, 0.14)
     roads = max(getattr(roads, "geoms", [roads]), key=lambda g: g.area)     # one connected network, no islands
     roads = unary_union([roads, water])
+    return roads
+
+
+def main():
+    serif = Face(SERIF)
+    roads = build_streets(LAT0, LON0, 2 * R_MAP / SPAN_M, Point(C, C).buffer(R_MAP, resolution=96), R_MAP - 0.3)
 
     # north arrow in the open ground south of the river
     nx, ny = C - 15.0 * K, C + 20.0 * K
