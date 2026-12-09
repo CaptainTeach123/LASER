@@ -166,3 +166,12 @@ the axes are redrawn as clean outlines and the arm panels carry the optional mid
 - `gcfd_slate.svg` – one engrave layer, light parts only. The safe single-pass file.
 - `gcfd_tones_LASER.png` – greyscale bitmap with a mid tone inside the cross arms (Grayscale mode).
 - `gcfd_light_only.svg` / `gcfd_mid_only.svg` – the two tones as separate files with corner dots for alignment.
+
+## Garden City Police badge (slate)
+
+`tools/make_gcpd.py` builds `coasters/garden_city_pd/` from the mock-up in `assets/gcpd_mockup.png`.
+The eagle, rays, laurel and shield are traced; the rings, stars, banner tabs and all lettering are
+redrawn clean, with the motto re-set so HONOR sits on the centre line.
+
+- `gcpd_slate.svg` - one engrave layer, 95 mm square. The file to burn.
+- `gcpd_LASER.png` - the same design as a bitmap (black = engrave).
