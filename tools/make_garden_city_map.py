@@ -9,7 +9,6 @@ from fontTools.pens.basePen import decomposeQuadraticSegment
 from fontTools.pens.recordingPen import RecordingPen
 from fontTools.ttLib import TTFont
 from shapely.geometry import LineString, Point, Polygon
-from shapely.affinity import rotate
 from shapely.ops import substring, unary_union
 import make_coasters as mc
 
@@ -30,7 +29,7 @@ mc.WIDTHS = {"motorway": 1.0, "trunk": 1.0, "primary": 0.92, "secondary": 0.55, 
              "motorway_link": 0.44, "trunk_link": 0.44, "primary_link": 0.4, "secondary_link": 0.34, "tertiary_link": 0.34}
 mc.WATERLINE = {"river": 1.1, "canal": 0.42, "stream": 0.3}
 mc.RAIL = 0.3
-CORE = {"trunk": 0.32, "primary": 0.3}      # dark centre strip of the cased main roads (leaves 0.31-0.34 mm each side)
+MAIN, WALL = ("trunk", "primary"), 0.32  # cased main roads: wall width either side of the dark centre strip
 
 
 class Face:
@@ -92,17 +91,6 @@ def line_text(face, s, cx, cy, cap_mm, angle_deg=0.0, tracking=0.04):
     return "".join(d), total
 
 
-def hatch(poly, pitch, width, angle_deg):
-    """Parallel lines of the given width and pitch, clipped to poly."""
-    if poly.is_empty:
-        return poly
-    x0, y0, x1, y1 = 0, 0, SIZE, SIZE
-    lines = unary_union([LineString([(-SIZE, t), (2 * SIZE, t)]) for t in
-                         [i * pitch - SIZE for i in range(int(3 * SIZE / pitch))]])
-    lines = rotate(lines, angle_deg, origin=(C, C))
-    return lines.intersection(poly).buffer(width / 2, cap_style=2)
-
-
 def ring(r_out, r_in):
     return Point(C, C).buffer(r_out, resolution=96).difference(Point(C, C).buffer(r_in, resolution=96))
 
@@ -121,10 +109,27 @@ def main():
     mm_per_m = 2 * R_MAP / SPAN_M
     window = Point(C, C).buffer(R_MAP, resolution=96)
     rails, md.raw["rails"] = md.raw["rails"], []
+    # water and roads are built apart so each can be tidied its own way
+    keep = {k: md.raw[k] for k in ("roads", "waterlines", "water_outer", "water_inner")}
+    md.raw["roads"] = []
+    water, _ = md.build(mm_per_m, C, C, 1.0, window)
+    md.raw.update(keep, waterlines=[], water_outer=[], water_inner=[])
     roads, lines = md.build(mm_per_m, C, C, 1.0, window)
-    # main roads as cased double lines: a dark core down the middle of trunk and primary roads
-    cores = unary_union([ln.buffer(CORE[c] / 2, cap_style=2) for c, ln in lines if c in CORE])
-    roads = roads.difference(cores)
+    md.raw.update(keep)
+
+    def no_pinholes(geom, mm2):
+        """Fill dark holes too small to read as anything."""
+        polys = [Polygon(p.exterior, [h for h in p.interiors if Polygon(h).area >= mm2])
+                 for p in getattr(geom, "geoms", [geom]) if p.geom_type == "Polygon"]
+        return unary_union(polys)
+
+    # river: banks rounded off, slivers and islets too small to hold filled in
+    water = no_pinholes(water.buffer(0.35, resolution=4).buffer(-0.35, resolution=4), 1.0).intersection(window)
+    # main roads as cased double lines: one dark strip down the middle of each trunk and primary road, a wall of
+    # constant width either side. Divided highways get a single strip between their two carriageways.
+    band = unary_union([ln.buffer(mc.WIDTHS[c] / 2, resolution=4) for c, ln in lines if c in MAIN])
+    band = band.buffer(0.2, resolution=3).buffer(-0.2, resolution=3)
+    cores = band.buffer(-WALL, resolution=3).intersection(window.buffer(-0.01))
     # railway as a dashed line
     dashes = []
     for g in rails:
@@ -133,17 +138,19 @@ def main():
             if part.geom_type == "LineString":
                 dashes += [substring(part, d, min(d + 1.1, part.length)) for d in
                            [i * 1.7 for i in range(int(part.length / 1.7) + 1)]]
-    rail = unary_union([d.buffer(0.19, cap_style=2) for d in dashes if d.length > 0.5]).difference(roads.buffer(MIN_GAP))
-    # no fine hatching on slate: parks are solid, fields are a few bold stripes; both keep a dark gap to the roads
-    clear = roads.buffer(MIN_GAP + 0.04).union(rail.buffer(MIN_GAP + 0.04))
-    area = lambda key: unary_union([Polygon(md.xy(g, mm_per_m, C, C)).buffer(0) for g in md.raw[key]]).intersection(window)
-    solid = lambda g: g.buffer(-MIN_LINE / 2).buffer(MIN_LINE / 2)          # drop slivers thinner than a line
-    green = solid(area("green").difference(clear))
-    farm = hatch(area("farm").difference(area("green").buffer(0.4)).buffer(-0.3), 1.3, 0.34, -45).difference(clear)
-    farm = unary_union([g for g in getattr(farm, "geoms", [farm]) if g.area > 0.34 * 1.0])     # no stray dashes
-    roads = unary_union([roads, rail, green, farm])
-    roads = roads.buffer(MIN_GAP / 2, resolution=3).buffer(-MIN_GAP / 2, resolution=3)   # gaps too fine to stay dark: closed
-    roads = roads.difference(cores)                                    # ...but the main roads keep their centre strip
+    rail = unary_union([d.buffer(0.19, cap_style=2) for d in dashes if d.length > 0.5])
+    rail = rail.difference(unary_union([roads, water]).buffer(MIN_GAP))
+    rail = unary_union([g for g in getattr(rail, "geoms", [rail]) if g.area > 0.25])      # whole dashes only
+    # parks are solid (no fine hatching on slate) and keep a dark gap to the roads
+    green = unary_union([Polygon(md.xy(g, mm_per_m, C, C)).buffer(0) for g in md.raw["green"]]).intersection(window)
+    green = green.difference(unary_union([roads, water]).buffer(MIN_GAP + 0.04))
+    green = green.buffer(-0.3).buffer(0.3)                             # no slivers
+    net = unary_union([roads, green])
+    net = net.buffer(MIN_GAP / 2, resolution=3).buffer(-MIN_GAP / 2, resolution=3)   # gaps too fine to stay dark: closed
+    net = no_pinholes(net, 0.14)
+    net = unary_union([g for g in getattr(net, "geoms", [net]) if g.area > 2.5])     # no stray scraps
+    roads = unary_union([net, water]).difference(cores)
+    roads = unary_union([roads, rail])
 
     # north arrow in the open ground south of the river
     nx, ny = C - 15.0, C + 20.0
