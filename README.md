@@ -160,8 +160,8 @@ finding the grey that gives the mid tone you want; set it with `MID_GREY` in `to
 
 ## Garden City Fire Department badge (slate)
 
-`tools/make_gcfd.py` draws the badge from scratch (cross, name ring, GC monogram, crossed axes) as solid
-shapes with no hatching. Files in `coasters/garden_city_fd/`:
+`tools/make_gcfd.py` traces the mock-up (`assets/gcfd_mockup.png`) into solid shapes with no hatching;
+the axes are redrawn as clean outlines and the arm panels carry the optional mid tone. Files in `coasters/garden_city_fd/`:
 
 - `gcfd_slate.svg` – one engrave layer, light parts only. The safe single-pass file.
 - `gcfd_tones_LASER.png` – greyscale bitmap with a mid tone inside the cross arms (Grayscale mode).
