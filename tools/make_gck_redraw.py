@@ -30,7 +30,7 @@ FONT = "/usr/share/fonts/opentype/inter/Inter-Bold.otf"
 SIGN_TEXT = [("GARDEN CITY", 2512, 1531, 50, 470, 0), ("REGIONAL AIRPORT", 2512, 1592, 36, 470, 0), ("GCK", 2512, 1666, 44, 200, 0)]
 BANNER_TEXT = [("DEPARTURES", 2075, 1540, 48, 392, 90), ("ARRIVALS", 346, 1542, 48, 380, 90)]
 SIGN_BOX = (2262, 2770, 1468, 1680)                           # x0, x1, y0, y1 wiped to solid light
-BANNER_BOXES = [(2066, 2131, 1330, 1748), (334, 402, 1338, 1742)]   # wiped to dark
+BANNER_BOXES = [(2066, 2131, 1330, 1748), (334, 402, 1338, 1742), (360, 402, 1742, 1794)]   # wiped to dark
 DASH = (2512, 1650, 62, 7, 150)                                # centre x, y, length, thickness, offset of the GCK dashes
 
 _f = TTFont(FONT)
