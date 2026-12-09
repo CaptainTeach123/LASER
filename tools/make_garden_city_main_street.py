@@ -29,17 +29,21 @@ SLAB = "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"
 def mural(w, h, ppm):
     """The Windsor mural, copied from the real one and drawn fresh at engraving sharpness: a tall round-cornered
     dark panel on the white wall, black slab lettering climbing to the right and spilling past the panel's edges
-    (rimmed in light where it crosses the panel), the 1887 roundel sitting on its scroll, and pale elephant-ear
-    leaves scattered over the rest. Returns a w x h array, 1 = engraved (light)."""
+    (rimmed in light where it crosses the panel), the 1887 roundel sitting on its rolled scroll, the two gate
+    posts hanging below, and pale elephant-ear leaves packed over the rest. Returns a w x h array, 1 = engraved."""
     mm = lambda v: int(round(v * ppm))
     W, H = w / ppm, h / ppm
-    gap, rim = mm(0.28), mm(0.30)
-    px0, px1, py0, py1 = 0.13 * W, 0.80 * W, 0.02 * H, 0.985 * H            # the painted panel
+    gap, rim = mm(0.28), mm(0.27)
+    px0, px1, py0, py1 = 0.09 * W, 0.91 * W, 0.015 * H, 0.95 * H            # the painted panel
     lit = Image.new("L", (w, h), 255)                                        # 255 = engraved
     dl = ImageDraw.Draw(lit)
-    dl.rounded_rectangle([mm(px0), mm(py0), mm(px1), mm(py1)], radius=mm(0.7), fill=0)
+    dl.rounded_rectangle([mm(px0), mm(py0), mm(px1), mm(py1)], radius=mm(0.8), fill=0)
+    for x in (px0 + 1.0, px1 - 1.0):                                         # gate posts hanging below the panel
+        dl.line([(mm(x), mm(py1)), (mm(x), mm(py1 + 0.3))], fill=0, width=mm(0.3))
+        dl.polygon([(mm(x - 0.3), mm(py1 + 0.2)), (mm(x + 0.3), mm(py1 + 0.2)), (mm(x), h - 1)], fill=0)
     keep = Image.new("L", (w, h), 255)                                       # 255 = no leaf may touch this
-    ImageDraw.Draw(keep).rounded_rectangle([mm(px0) + gap // 2, mm(py0) + gap // 2, mm(px1) - gap // 2, mm(py1) - gap // 2], radius=mm(0.6), fill=0)
+    ImageDraw.Draw(keep).rounded_rectangle([mm(px0) + gap // 2, mm(py0) + gap // 2, mm(px1) - gap // 2, mm(py1) - gap // 2],
+                                           radius=mm(0.7), fill=0)
 
     def grow(mask, by):
         k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * by + 1, 2 * by + 1))
@@ -60,60 +64,67 @@ def mural(w, h, ppm):
             tile = grow(tile.point(lambda v: 255 * (v > 127)), mm(thicken))
         return tile.rotate(angle, expand=True, resample=Image.BICUBIC).point(lambda v: 255 * (v > 127))
 
-    # the scroll: a pale band sagging under the roundel, its ends curling up
-    cx, cy, rad = 0.465 * W, 0.585 * H, 1.6
-    band = [(px0 + 0.95 + (px1 - px0 - 1.9) * i / 40.0, cy + 1.5 - 1.1 * abs(i / 20.0 - 1) ** 1.6) for i in range(41)]
+    # the scroll: a pale ribbon sagging behind the roundel, each end rolled up
+    cx, cy, rad = 0.47 * W, 0.615 * H, 1.45
+    x0, x1 = px0 + 1.15, px1 - 1.15
+    band = [(x0 + (x1 - x0) * i / 40.0, cy + 1.15 - 1.0 * abs(i / 20.0 - 1) ** 1.5) for i in range(41)]
     pts = [(mm(x), mm(y)) for x, y in band]
     scroll = Image.new("L", (w, h), 0)
     ds = ImageDraw.Draw(scroll)
-    ds.line(pts, fill=255, width=mm(0.9), joint="curve")
-    for x, y in (band[0], band[-1]):
-        ds.ellipse([mm(x) - mm(0.5), mm(y) - mm(0.5), mm(x) + mm(0.5), mm(y) + mm(0.5)], fill=255)
+    ds.line(pts, fill=255, width=mm(1.1), joint="curve")
+    rolls = [[mm(x - 0.42), mm(y - 0.95), mm(x + 0.42), mm(y + 0.8)] for x, y in (band[0], band[-1])]
+    for box in rolls:
+        ds.rounded_rectangle(box, radius=mm(0.4), fill=255)
     lit.paste(255, (0, 0), scroll)
     keep.paste(255, (0, 0), grow(scroll, gap))
-    for x, y in (band[0], band[-1]):
-        dl.ellipse([mm(x) - mm(0.17), mm(y) - mm(0.17), mm(x) + mm(0.17), mm(y) + mm(0.17)], fill=0)
 
     # the roundel with the date, a dark ring parting it from the scroll
     disc = Image.new("L", (w, h), 0)
     ImageDraw.Draw(disc).ellipse([mm(cx - rad), mm(cy - rad), mm(cx + rad), mm(cy + rad)], fill=255)
-    lit.paste(0, (0, 0), grow(disc, rim))
+    lit.paste(0, (0, 0), grow(disc, mm(0.3)))
     lit.paste(255, (0, 0), disc)
-    keep.paste(255, (0, 0), grow(disc, rim + gap))
-    lit.paste(0, (0, 0), place(lettering("1887", SANS, 0.98, 0.716, 2.3, 8, thicken=0.03), cx, cy))
+    keep.paste(255, (0, 0), grow(disc, mm(0.3) + gap))
+    lit.paste(0, (0, 0), place(lettering("1887", SANS, 0.92, 0.716, 2.15, 8, thicken=0.04), cx, cy))
 
     # lettering last, so it sits in front of everything as on the wall
-    for word in (place(lettering("WINDSOR", SLAB, 0.215 * H, 0.729, 0.95 * W, 11, thicken=0.05), 0.50 * W, 0.305 * H),
-                 place(lettering("THE", SLAB, 0.085 * H, 0.729, 0.19 * W, 11, thicken=0.04), 0.25 * W, 0.105 * H)):
+    for word in (place(lettering("WINDSOR", SLAB, 0.20 * H, 0.729, 0.985 * W, 11, thicken=0.05), 0.50 * W, 0.30 * H),
+                 place(lettering("THE", SLAB, 0.075 * H, 0.729, 0.17 * W, 11, thicken=0.04), 0.215 * W, 0.105 * H)):
         lit.paste(255, (0, 0), grow(word, rim))
         lit.paste(0, (0, 0), word)
         keep.paste(255, (0, 0), grow(word, rim + gap))
 
-    # elephant ears: arrowhead leaves with two back lobes and a dark midrib, hanging tip-down wherever there is room
+    # elephant ears: long arrowhead leaves with two pointed back lobes and a dark midrib, packed in wherever they fit
     def ear(length, angle):
-        size = mm(length * 1.3) | 1
+        size = mm(length * 1.25) | 1
         tile = Image.new("L", (size, size), 0)
         rib = Image.new("L", (size, size), 0)
         a = math.radians(angle); cs, sn = math.cos(a), math.sin(a)
         put = lambda u, v: (size / 2 + (u * cs - v * sn) * length * ppm, size / 2 + (u * sn + v * cs) * length * ppm)
-        half = [(0, 0.56), (0.13, 0.36), (0.27, 0.12), (0.35, -0.12), (0.36, -0.30), (0.30, -0.42), (0.20, -0.47), (0.10, -0.40), (0, -0.24)]
+        half = [(0, 0.58), (0.10, 0.38), (0.21, 0.16), (0.29, -0.08), (0.32, -0.30), (0.27, -0.52), (0.15, -0.38), (0.06, -0.26), (0, -0.16)]
         ImageDraw.Draw(tile).polygon([put(u, v) for u, v in half] + [put(-u, v) for u, v in reversed(half[1:-1])], fill=255)
-        if length >= 1.2:
-            ImageDraw.Draw(rib).line([put(0, -0.24), put(0, 0.34)], fill=255, width=mm(0.26))
+        if length >= 1.25:
+            ImageDraw.Draw(rib).line([put(0, -0.16), put(0, 0.36)], fill=255, width=mm(0.26))
         return tile, rib
 
     rng = np.random.RandomState(1887)
     busy = np.asarray(keep).copy()
-    for size, tries in ((1.7, 3000), (1.4, 8000), (1.2, 8000), (1.0, 8000)):
-        for _ in range(tries):
-            tile, rib = ear(size, rng.uniform(-40, 40) + (180 if rng.rand() < 0.12 else 0))
-            x, y = rng.randint(0, w - tile.width), rng.randint(0, h - tile.height)
-            spot = np.asarray(grow(tile, gap // 2 + 1)) > 0
-            if (busy[y:y + tile.height, x:x + tile.width][spot] > 0).any():
-                continue
-            lit.paste(255, (x, y), tile)
-            lit.paste(0, (x, y), rib)
-            busy[y:y + tile.height, x:x + tile.width][spot] = 255
+    step = mm(0.12)
+    for size in (1.7, 1.45, 1.25, 1.05):
+        for y in range(0, h, step):
+            for x in range(0, w, step):
+                if busy[min(h - 1, y + mm(size * 0.6)), min(w - 1, x + mm(size * 0.6))]:
+                    continue
+                tile, rib = ear(size, rng.uniform(-55, 55) + (180 if rng.rand() < 0.15 else 0))
+                if y + tile.height > h or x + tile.width > w:
+                    continue
+                spot = np.asarray(grow(tile, gap // 2 + 1)) > 0
+                if (busy[y:y + tile.height, x:x + tile.width][spot] > 0).any():
+                    continue
+                lit.paste(255, (x, y), tile)
+                lit.paste(0, (x, y), rib)
+                busy[y:y + tile.height, x:x + tile.width][spot] = 255
+    for box in rolls:                                                        # the turn of each roll
+        dl.line([(box[0] + mm(0.42), box[1] + mm(0.42)), (box[0] + mm(0.42), box[3] - mm(0.42))], fill=0, width=mm(0.26))
     return (np.asarray(lit) > 127).astype("uint8")
 
 
