@@ -157,3 +157,12 @@ orange `#ff8000` = mid tone (engrave at lower power). `_light_only` and `_mid_on
 `gck_airport_tones_LASER.png` is the same picture as a 3-level greyscale bitmap (2400 px, 95 mm) for xTool Studio's Grayscale
 bitmap mode: darker pixel = more power. `grey_test_strip_LASER.png` (ten patches, 10-100% black, about 81.6 x 9.6 mm) is for
 finding the grey that gives the mid tone you want; set it with `MID_GREY` in `tools/make_gck_redraw.py`.
+
+## Garden City Fire Department badge (slate)
+
+`tools/make_gcfd.py` draws the badge from scratch (cross, name ring, GC monogram, crossed axes) as solid
+shapes with no hatching. Files in `coasters/garden_city_fd/`:
+
+- `gcfd_slate.svg` – one engrave layer, light parts only. The safe single-pass file.
+- `gcfd_tones_LASER.png` – greyscale bitmap with a mid tone inside the cross arms (Grayscale mode).
+- `gcfd_light_only.svg` / `gcfd_mid_only.svg` – the two tones as separate files with corner dots for alignment.
