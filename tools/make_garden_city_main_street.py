@@ -141,13 +141,18 @@ def street(big):
     box(569.5, 504.5, 586.5, 541.5, 0)                               # back of the nearest signal head: no lamps
     box(622.4, 276, 630.5, 351.5, 255)                               # far centre line: dashes become one solid line
     box(622.4, 361.5, 630.5, 446, 255)
-    rule(625, 278, 625, 446, 3.4)
-    box(609, 478, 641, 553, 255)                                     # near centre line: wipe, then rule it again as a pair
-    box(609, 565, 641, 631, 255)
+    rule(625, 278, 625, 348.5, 3.4)                                  # broken either side of the far signal arm, so
+    rule(625, 364.5, 625, 446, 3.4)                                  # the line never reads as a pole carrying it
+    box(609, 478, 641, 553, 255)                                     # near centre line: wipe, then draw it as a pair
+    box(609, 565, 641, 631, 255)                                     # that spreads and thickens toward the viewer
     box(609, 645, 641, 712, 255)
-    for x in (621.0, 629.0):
-        rule(x, 481, x, 553)
-        rule(x, 646, x, 712)
+    off = lambda y: 3.7 + (y - 481) / 231.0 * 3.3
+    wide = lambda y: 3.5 + (y - 481) / 231.0 * 2.5
+    for y0, y1 in ((481, 553), (646, 712)):
+        for side in (-1, 1):
+            cv2.fillPoly(big, [np.array([q(625 + side * (off(y0) - wide(y0) / 2), y0), q(625 + side * (off(y0) + wide(y0) / 2), y0),
+                                         q(625 + side * (off(y1) + wide(y1) / 2), y1), q(625 + side * (off(y1) - wide(y1) / 2), y1)],
+                                        dtype=np.int32)], 0, cv2.LINE_AA)
     box(513, 553, 764, 565, 0)                                       # far crosswalk band, a little broader
     cv2.fillPoly(big, [np.array([q(468, 622), q(504, 622), q(504, 668), q(476, 690), q(462, 684)], dtype=np.int32)], 255)
     rule(500, 628, 472, 684)                                         # left kerb
