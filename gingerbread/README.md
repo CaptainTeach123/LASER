@@ -1,7 +1,8 @@
 # Modular gingerbread village (concept)
 
-`modular_concept.png` shows six builds from one kit. Cut files exist for the core cottage (see below); the other
-modules are still concept only.
+`modular_concept.png` shows six builds from one kit. Cut files exist for the core cottage and for a smaller
+[mini cottage with plug-in decorations](#mini-cottage-with-plug-in-decorations) (both below); the other modules
+are still concept only.
 Regenerate the render with `python3 tools/gingerbread_concept.py`.
 
 ## The kit
@@ -103,3 +104,119 @@ and the blue lines separately: red goes to Cut, blue stays Score. If Studio show
 
 The roof panels meet edge to edge at the ridge and leave a small V-shaped groove along the top.
 
+## Mini cottage with plug-in decorations
+
+![The mini cottage with some of its decorations plugged in](mini/mini_assembled.png)
+
+A cottage two thirds the size of the core cottage, made to be redecorated. The base plate, the roof and the side
+walls have mounts built in, and every decoration plugs into one of them without glue, so they can be swapped
+round at any time. It keeps the 40 mm hole in the base plate for a battery tea light.
+
+| | |
+| --- | --- |
+| House | 80 x 64 mm on the ground, 82 mm to the ridge, 92 mm to the top of the ridge rail |
+| Base plate | 156 x 108 mm |
+| Material | 3 mm plywood, two 300 x 300 mm sheets |
+| Parts | 10 house parts, and 73 decoration pieces in 60 designs |
+
+`mini/mini_bare.png` shows the house with nothing plugged in. The pictures are drawings made from the cut
+geometry, not photos.
+
+### Where decorations plug in
+
+![The four kinds of mount, seen from above](mini/mini_slots.png)
+
+| Mount | How many | How a decoration holds |
+| --- | --- | --- |
+| Yard slots | 26 slots, 8 x 3 mm, in the base plate | A tab under the piece pushes into the slot |
+| Ridge notches | 3, in the rail that stands along the roof ridge | The ornament straddles the rail and sits down in the notch |
+| Rail ends | 2, where the rail pokes out over each gable | A hole in the ornament slips over the end of the rail and drops into a notch |
+| Wall slits | 4, two in each side wall | A hook goes in through the slit and drops down behind the wall |
+
+### The decorations
+
+![Every decoration](mini/mini_decorations.png)
+
+- **Yard, 34 designs:** tall pine, pine, little pine, swirl lollipop, star pick, heart pick, snowman, gingerbread
+  man, gingerbread girl, candy cane, lamp post, mailbox, North Pole sign, gift stack, reindeer, sleigh, picket
+  fence, candy-cane arch, porch, holly bush, topiary, penguin, cat, toadstool, toadstool patch, nutcracker, Santa,
+  angel, cupcake, toy train, igloo, candle, teddy bear, Santa stop sign. The sheet has two each of the pine, little
+  pine and holly bush, a left and a right candy cane, and four fences: 41 pieces.
+- **Roof ridge, 10:** chimney, boots in the chimney, star finial, weathervane, bell tower, two doves, big bow,
+  moon and star, HO HO HO banner, owl.
+- **Rail ends, 10:** wreath, star, snowflake, heart, bell, peppermint, bauble, NOEL sign, mitten, crossed candy
+  canes.
+- **Side walls, 6 designs:** lantern arm, stockings, robin on a branch, shop sign (CANDY for the right wall, COCOA
+  for the left), birdhouse, little tree on a shelf. Each is cut once for the left wall and once for the right, so
+  the engraving faces the front on either side: 12 pieces.
+
+### Mini cottage cut files
+
+Same format as the core cottage: one file per 300 x 300 mm sheet, a red line to cut and a black shape to
+engrave. `mini/mini_sheets_preview.png` shows both sheets. Regenerate with `python3 tools/make_gingerbread_mini.py`.
+
+| File | Parts | Size after import |
+| --- | --- | --- |
+| `mini/mini_sheet_1_house_and_wall_brackets.svg` | Two gables, two side walls, two roof panels, ridge rail, base plate, two icicle bargeboards, and the 12 wall brackets | 286.4 x 288 mm |
+| `mini/mini_sheet_2_decorations.svg` | The 61 yard, roof and hanging decorations | 288 x 239 mm |
+| `mini/mini_fit_test.svg` | A test strip and a test piece (below) | 47 x 37.7 mm |
+| `mini/singles/` | Every decoration again in a file of its own, 67 files | 15 to 42 mm wide, 17 to 61 mm tall |
+
+In xTool Studio the steps are the same as for the core cottage: import a sheet, do not resize it, change the red
+lines from Score to Cut, and engrave before cutting.
+
+- A sheet file is two objects, so one decoration cannot be picked out of it. To cut spares or only a few
+  favourites, import their files from `mini/singles/` and place them on the plywood by hand. Wall brackets are
+  named `..._left` and `..._right`.
+- The decorations are small (the smallest is 19 x 21 mm). On a bed with wide gaps they can drop through once they
+  are cut free; a board under the sheet keeps them together.
+
+### Before cutting the mini cottage
+
+Cut `mini/mini_fit_test.svg` from a scrap of the same plywood first. It makes a strip with three openings and a
+small piece with a heart on it.
+
+| Opening | Try | It should |
+| --- | --- | --- |
+| YARD | The tab of the heart piece | Push in with light finger pressure, stand upright, and pull out again |
+| PRESS | An edge of the heart piece | Need a firm push and stay put: this is how the ridge rail sits in the gable peaks |
+| SLIDE | The same edge | Drop in and lift out freely: roof ornaments sit on the rail like this, and the wall slits have much the same clearance |
+
+- If PRESS and SLIDE are both too tight or both too loose, the plywood is not 3.0 mm thick. Measure it, set `T`
+  at the top of `tools/make_gingerbread_cottage.py` (both kits read it) and regenerate. Every check in the script
+  still passes for `T` from 2.5 to 3.5 mm.
+- If only the tab is tight or loose along its length, change `KERF` in the same file.
+- If PRESS is right but decorations are stiffer or looser than wanted, change `EASE` at the top of
+  `tools/make_gingerbread_mini.py`. It is the 0.1 mm of extra room every decoration mount gets.
+- Nothing in this kit has been cut yet, and the files have not been opened in xTool Studio. The fits are
+  estimates until the fit test says otherwise.
+
+### Assembling the mini cottage
+
+1. Stand the two side walls between the two gables; the corner fingers interlock.
+2. Press the four walls' feet into the base plate, with the door towards the cobbled path.
+3. Press the ridge rail down into the slot in each gable peak until it stops, notches upward. It pokes out the
+   same distance at both ends.
+4. Lower each roof panel onto the gables so the sloping tabs come up through its slots, iced edge against the rail.
+5. Glue a bargeboard flat against each gable, tucked up under the roof overhang. These are the only glued parts.
+6. Plug in decorations. A battery tea light fits up through the hole in the base plate.
+
+### Arranging decorations
+
+- Every one-tab yard piece fits every one of the 26 slots; the script checks each against the eaves.
+- Slots in a row are 16 mm apart and most pieces are wider than that, so leave a slot empty beside a wide piece
+  or use the other row. The two front rows are staggered, so pieces in the back one show between those in front.
+- A picket fence has two tabs and takes any two slots 16 mm apart in a front row. Four fences fill the outer
+  front row and leave the path open.
+- The candy-cane arch and the porch have two tabs 28 mm apart and stand in the two slots by the door.
+- The rail takes three roof ornaments at once and one hanging ornament at each end.
+- Each side wall takes two brackets. Hook a bracket on whichever wall lets its engraving face the front.
+- With the tallest roof ornament (the bell tower) the whole thing stands 124 mm high.
+
+### Adding a decoration
+
+Each decoration in `tools/make_gingerbread_mini.py` is a short function marked `@deco` that draws an outline and
+the shapes to engrave, then hands them to `yard`, `ridge`, `hang` or `wall`. Those add the tab, the legs, the
+hole or the hook, and stop with a message if the piece would come out in two parts, has a neck under 2 mm wide,
+or would hit the roof on its way in. `python3 tools/make_gingerbread_mini.py --previews DIR` also writes the
+drawings above, as SVG, into `DIR`.
