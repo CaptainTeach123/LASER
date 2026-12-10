@@ -116,7 +116,7 @@ round at any time. It keeps the 40 mm hole in the base plate for a battery tea l
 | --- | --- |
 | House | 80 x 64 mm on the ground, 82 mm to the ridge, 92 mm to the top of the ridge rail |
 | Base plate | 156 x 108 mm |
-| Material | 3 mm plywood, two 300 x 300 mm sheets |
+| Material | 3 mm plywood: one board of 505 x 295 mm or more (600 x 300 mm is a usual size), or two 300 x 300 mm sheets |
 | Parts | 10 house parts, and 73 decoration pieces in 60 designs |
 
 `mini/mini_bare.png` shows the house with nothing plugged in. The pictures are drawings made from the cut
@@ -140,7 +140,7 @@ geometry, not photos.
 - **Yard, 34 designs:** tall pine, pine, little pine, swirl lollipop, star pick, heart pick, snowman, gingerbread
   man, gingerbread girl, candy cane, lamp post, mailbox, North Pole sign, gift stack, reindeer, sleigh, picket
   fence, candy-cane arch, porch, holly bush, topiary, penguin, cat, toadstool, toadstool patch, nutcracker, Santa,
-  angel, cupcake, toy train, igloo, candle, teddy bear, Santa stop sign. The sheet has two each of the pine, little
+  angel, cupcake, toy train, igloo, candle, teddy bear, Santa stop sign. The kit has two each of the pine, little
   pine and holly bush, a left and a right candy cane, and four fences: 41 pieces.
 - **Roof ridge, 10:** chimney, boots in the chimney, star finial, weathervane, bell tower, two doves, big bow,
   moon and star, HO HO HO banner, owl.
@@ -152,23 +152,30 @@ geometry, not photos.
 
 ### Mini cottage cut files
 
-Same format as the core cottage: one file per 300 x 300 mm sheet, a red line to cut and a black shape to
-engrave. `mini/mini_sheets_preview.png` shows both sheets. Regenerate with `python3 tools/make_gingerbread_mini.py`.
+Same format as the core cottage: a red line to cut and a black shape to engrave. The kit is laid out two ways
+with the same 83 parts in each, so cut one or the other. Regenerate with `python3 tools/make_gingerbread_mini.py`.
 
-On both sheets the parts stand in even rows that fill the sheet, with 6 mm of bare wood at every edge and at
-least 6 mm between any two parts. Each bargeboard sits over the peak of a gable, the shape it was drawn to fit.
+- **The whole kit in one job:** `mini/mini_whole_kit_one_board.svg` is the house, the wall brackets and every
+  decoration in a single file, packed 3 mm apart. It fits the 615 x 320 mm work area of the xTool X1 and needs a
+  board of 505 x 295 mm or more; a 600 x 300 mm board has almost 100 mm left over at one end.
+  `mini/mini_whole_kit_preview.png` shows it.
+- **Two 300 x 300 mm sheets:** one file per sheet, both shown in `mini/mini_sheets_preview.png`. The parts stand
+  in even rows that fill each sheet, with 6 mm of bare wood at every edge and at least 6 mm between any two parts.
+
+In both layouts each bargeboard sits over the peak of a gable, the shape it was drawn to fit.
 
 | File | Parts | Size after import |
 | --- | --- | --- |
+| `mini/mini_whole_kit_one_board.svg` | The whole kit, all 83 parts | 496.6 x 288 mm |
 | `mini/mini_sheet_1_house_and_wall_brackets.svg` | Two gables, two side walls, two roof panels, ridge rail, base plate, two icicle bargeboards, and the 12 wall brackets | 288 x 288 mm |
 | `mini/mini_sheet_2_decorations.svg` | The 61 yard, roof and hanging decorations | 288 x 288 mm |
 | `mini/mini_fit_test.svg` | A test strip and a test piece (below) | 47 x 37.7 mm |
 | `mini/singles/` | Every decoration again in a file of its own, 67 files | 15 to 42 mm wide, 17 to 61 mm tall |
 
-In xTool Studio the steps are the same as for the core cottage: import a sheet, do not resize it, change the red
+In xTool Studio the steps are the same as for the core cottage: import a file, do not resize it, change the red
 lines from Score to Cut, and engrave before cutting.
 
-- A sheet file is two objects, so one decoration cannot be picked out of it. To cut spares or only a few
+- A layout file is two objects, so one decoration cannot be picked out of it. To cut spares or only a few
   favourites, import their files from `mini/singles/` and place them on the plywood by hand. Wall brackets are
   named `..._left` and `..._right`.
 - The decorations are small (the smallest is 19 x 21 mm). On a bed with wide gaps they can drop through once they
@@ -228,3 +235,7 @@ A new decoration joins the rows on the decorations sheet. The sheets are laid ou
 in the script is the spacing asked for (6 mm), a sheet without room for that closes up as little as it must,
 and the script prints the spacing each sheet ended up with. When one sheet cannot hold the decorations even
 2.5 mm apart, they run on to a second.
+
+The one-board file is laid out afresh as well: `SNUG` is the spacing between its parts (3 mm) and `BOARD` the
+board it has to fit (600 x 300 mm). That board has room for some 20 more decorations. Once the kit has outgrown
+it, the script says so and leaves that file out; the sheets still hold every part.

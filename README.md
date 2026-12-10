@@ -108,7 +108,8 @@ Map data (c) OpenStreetMap contributors, ODbL.
 ## Modular gingerbread village
 
 Concept render and kit description in `gingerbread/`; cut files for the core cottage in `gingerbread/cut/`, and
-for a smaller cottage with 26 yard slots and 60 plug-in decorations in `gingerbread/mini/`.
+for a smaller cottage with 26 yard slots and 60 plug-in decorations in `gingerbread/mini/`. The smaller kit also
+comes as one file that cuts all of it in a single job: `gingerbread/mini/mini_whole_kit_one_board.svg`.
 
 ## Garden City Regional Airport slate coaster
 
