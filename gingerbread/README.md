@@ -155,10 +155,13 @@ geometry, not photos.
 Same format as the core cottage: one file per 300 x 300 mm sheet, a red line to cut and a black shape to
 engrave. `mini/mini_sheets_preview.png` shows both sheets. Regenerate with `python3 tools/make_gingerbread_mini.py`.
 
+On both sheets the parts stand in even rows that fill the sheet, with 6 mm of bare wood at every edge and at
+least 6 mm between any two parts. Each bargeboard sits over the peak of a gable, the shape it was drawn to fit.
+
 | File | Parts | Size after import |
 | --- | --- | --- |
-| `mini/mini_sheet_1_house_and_wall_brackets.svg` | Two gables, two side walls, two roof panels, ridge rail, base plate, two icicle bargeboards, and the 12 wall brackets | 286.4 x 288 mm |
-| `mini/mini_sheet_2_decorations.svg` | The 61 yard, roof and hanging decorations | 288 x 239 mm |
+| `mini/mini_sheet_1_house_and_wall_brackets.svg` | Two gables, two side walls, two roof panels, ridge rail, base plate, two icicle bargeboards, and the 12 wall brackets | 288 x 288 mm |
+| `mini/mini_sheet_2_decorations.svg` | The 61 yard, roof and hanging decorations | 288 x 288 mm |
 | `mini/mini_fit_test.svg` | A test strip and a test piece (below) | 47 x 37.7 mm |
 | `mini/singles/` | Every decoration again in a file of its own, 67 files | 15 to 42 mm wide, 17 to 61 mm tall |
 
@@ -220,3 +223,8 @@ the shapes to engrave, then hands them to `yard`, `ridge`, `hang` or `wall`. Tho
 hole or the hook, and stop with a message if the piece would come out in two parts, has a neck under 2 mm wide,
 or would hit the roof on its way in. `python3 tools/make_gingerbread_mini.py --previews DIR` also writes the
 drawings above, as SVG, into `DIR`.
+
+A new decoration joins the rows on the decorations sheet. The sheets are laid out afresh on every run: `APART`
+in the script is the spacing asked for (6 mm), a sheet without room for that closes up as little as it must,
+and the script prints the spacing each sheet ended up with. When one sheet cannot hold the decorations even
+2.5 mm apart, they run on to a second.

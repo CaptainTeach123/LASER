@@ -18,7 +18,7 @@ Everything is drawn in millimetres, y up, and flipped when the SVG is written.
     python3 make_gingerbread_mini.py                 cut files only
     python3 make_gingerbread_mini.py --previews DIR  also write the preview drawings (SVG) into DIR
 """
-import math, os, re, sys
+import itertools, math, os, re, sys
 from shapely.geometry import Polygon, LineString, Point, box
 from shapely.ops import unary_union
 from shapely.strtree import STRtree
@@ -1274,34 +1274,185 @@ def side_misfits(designs, room=0.5):
 
 
 # ------------------------------------------------------------------ output
-def fill(parts, x0, y0, x1, y1, gap=2.6):
-    """Shelf-pack what fits into a rectangle of the sheet: tallest first, each part on the first shelf with room for it.
-    Returns (the parts placed, the parts left over)."""
-    shelves, placed, left = [], [], []                                 # a shelf is [x of its next free spot, y of its top, its height]
-    for p in sorted(parts, key=lambda p: -(p.cut.bounds[3] - p.cut.bounds[1])):
-        bx0, by0, bx1, by1 = p.cut.bounds
-        w, h = bx1 - bx0, by1 - by0
-        shelf = next((sh for sh in shelves if sh[0] + w <= x1 and h <= sh[2]), None)
-        if shelf is None:
-            top = shelves[-1][1] - shelves[-1][2] - gap if shelves else y1
-            if w > x1 - x0 or top - h < y0:
-                left.append(p)
-                continue
-            shelf = [x0, top, h]
-            shelves.append(shelf)
-        placed.append(shift(p, shelf[0] - bx0, shelf[1] - h - by0))
-        shelf[0] += w + gap
-    return placed, left
+MARGIN = 6.0                         # bare wood kept all round a sheet
+APART = 6.0                          # bare wood kept between two parts; a sheet too full for that gets the widest spacing it has room for
+CLOSEST = 2.5                        # but never less than this: decorations that need less run on to another sheet
+ROOM = SHEET - 2 * MARGIN
 
 
-def pack(parts, margin=6.0):
-    """As many sheets as the parts need: returns one list of placed parts per sheet."""
-    sheets = []
-    while parts:
-        placed, parts = fill(parts, margin, margin, SHEET - margin, SHEET - margin)
-        assert placed, "a part is too big for the sheet"
-        sheets.append(placed)
-    return sheets
+def spacings():
+    """The spacings to try on a sheet: the one asked for, then narrower ones, a tenth of a millimetre at a time."""
+    return [round(APART - 0.1 * i, 1) for i in range(int(round((APART - CLOSEST) * 10)) + 1)]
+
+
+def span(parts):
+    """Width and height of the box round one part or several."""
+    b = [p.cut.bounds for p in parts]
+    return max(q[2] for q in b) - min(q[0] for q in b), max(q[3] for q in b) - min(q[1] for q in b)
+
+
+# A sheet is drawn up as blocks: a cell is a part, across() is blocks side by side, down() is blocks one above the other.
+def cell(*parts):
+    """One part, or parts already fitted against one another, laid out as a single block."""
+    return ("cell", list(parts))
+
+
+def across(*kids):
+    """Blocks side by side. A block that is not there (None) is left out."""
+    kids = [k for k in kids if k]
+    return ("row", kids) if kids else None
+
+
+def down(*kids):
+    """Blocks one above the other, the first at the top."""
+    kids = [k for k in kids if k]
+    return ("col", kids) if kids else None
+
+
+def measure(node, gap):
+    """Width and height a block needs with `gap` between its parts."""
+    if node[0] == "cell":
+        return span(node[1])
+    sizes = [measure(k, gap) for k in node[1]]
+    i = 0 if node[0] == "row" else 1                                   # the way its blocks run: 0 across, 1 down
+    run, reach = sum(s[i] for s in sizes) + gap * (len(sizes) - 1), max(s[1 - i] for s in sizes)
+    return (run, reach) if i == 0 else (reach, run)
+
+
+def arrange(node, x, y, w, h, gap, out, most=None):
+    """Place a block in the box whose lower left corner is (x, y). A row or a column shares the room it has to spare equally
+    between its blocks: the first and the last reach the ends of the box and every space is `gap` or more.
+    `most` caps those spaces, for a sheet with too little on it to fill; what is left over is split between the two ends."""
+    kind, kids = node
+    if kind == "cell":                                                 # centred across its box, standing on the bottom of it
+        b = [p.cut.bounds for p in kids]
+        x0, x1, y0 = min(q[0] for q in b), max(q[2] for q in b), min(q[1] for q in b)
+        out += [shift(p, x + (w - (x1 - x0)) / 2 - x0, y - y0) for p in kids]
+        return
+    sizes = [measure(k, gap) for k in kids]
+    i = 0 if kind == "row" else 1
+    room = (w, h)[i] - sum(s[i] for s in sizes)
+    step = room / (len(kids) - 1) if len(kids) > 1 else 0.0
+    if most is not None:
+        step = min(step, most)
+    at = (room - step * (len(kids) - 1)) / 2
+    for k, s in zip(kids, sizes) if kind == "row" else zip(kids[::-1], sizes[::-1]):           # a column is placed from the bottom up
+        if kind == "row":
+            arrange(k, x + at, y, s[0], h, gap, out, most)
+        else:
+            arrange(k, x, y + at, w, s[1], gap, out, most)
+        at += s[i] + step
+
+
+def spread(tree, gap, most=None):
+    """The parts of a sheet, placed: the blocks reach the margin on all four sides."""
+    placed = []
+    arrange(tree, MARGIN, MARGIN, ROOM, ROOM, gap, placed, most)
+    return placed
+
+
+def nest(top, base, gap):
+    """`top`, centred over `base` and lowered until the two are `gap` apart: for a part whose outline fits over another's."""
+    tx0, ty0, tx1, ty1 = top.cut.bounds
+    bx0, by0, bx1, by1 = base.cut.bounds
+    dx = (bx0 + bx1 - tx0 - tx1) / 2
+    clear = lambda dy: affinity.translate(top.cut, dx, dy).distance(base.cut) >= gap
+    hi = by1 + gap - ty0                                               # this high, the two bounding boxes are `gap` apart
+    while hi - 0.5 > by0 - ty0 and clear(hi - 0.5):
+        hi -= 0.5
+    lo = hi - 0.5
+    for _ in range(24):
+        mid = (lo + hi) / 2
+        lo, hi = (lo, mid) if clear(mid) else (mid, hi)
+    return shift(top, dx, hi)
+
+
+def columns_of(parts, gap, like):
+    """Small parts sorted into columns, the tallest first, a row of the sheet at a time. A column is one part, or two of much
+    the same width (within `like`) one above the other, whichever fills the height of its row best."""
+    size = {id(p): span([p]) for p in parts}
+    left = sorted(parts, key=lambda p: (-size[id(p)][1], -size[id(p)][0]))
+    cols = []
+    while left:
+        height, x, pick = size[id(left[0])][1], 0.0, (0,)              # the tallest part left starts a row and sets its height
+        while pick:
+            cols.append([left[i] for i in pick])
+            x += max(size[id(p)][0] for p in cols[-1]) + gap
+            left = [p for i, p in enumerate(left) if i not in pick]
+            pick, share = None, 0.0
+            fit = [i for i, p in enumerate(left) if size[id(p)][1] <= height + 1e-9 and x + size[id(p)][0] <= ROOM + 1e-9]
+            for group in itertools.chain(((i,) for i in fit), itertools.combinations(fit, 2)):
+                ws, hs = [size[id(left[i])][0] for i in group], [size[id(left[i])][1] for i in group]
+                if sum(hs) + gap * (len(group) - 1) <= height + 1e-9 and max(ws) - min(ws) <= like:
+                    filled_share = sum(a * b for a, b in zip(ws, hs)) / (max(ws) * height)
+                    if filled_share > share + 1e-9:
+                        pick, share = group, filled_share
+    return cols
+
+
+def even_rows(cols, gap):
+    """Columns cut into rows that reach from margin to margin, the tallest columns in the top row, so that the widest space
+    between two neighbours is as narrow as it can be. Returns (the rows, that widest space), or (None, None) when one sheet
+    has not the room."""
+    size = lambda col: (max(span([p])[0] for p in col), sum(span([p])[1] for p in col) + gap * (len(col) - 1))
+    cols = sorted(cols, key=lambda col: (-size(col)[1], -size(col)[0]))
+    dims, n = [size(col) for col in cols], len(cols)
+    step = {}                                                          # step[i, j]: the space between neighbours if columns i to j - 1 share a row
+    for i in range(n):
+        width = -gap
+        for j in range(i + 1, n + 1):
+            width += dims[j - 1][0] + gap
+            if width > ROOM + 1e-9:
+                break
+            step[i, j] = gap + (ROOM - width) / max(j - i - 1, 1)     # a column alone in a row counts the room beside it
+
+    def rows_within(limit):                                            # the lowest stack of rows with no space wider than `limit`
+        tall, cut = [0.0] + [math.inf] * n, [0] * (n + 1)
+        for j in range(1, n + 1):
+            for i in range(j):
+                if step.get((i, j), math.inf) <= limit + 1e-9 and tall[i] + dims[i][1] + gap < tall[j]:
+                    tall[j], cut[j] = tall[i] + dims[i][1] + gap, i
+        if tall[n] - gap > ROOM + 1e-9:
+            return None
+        rows, j = [], n
+        while j:
+            rows.insert(0, cols[cut[j]:j])
+            j = cut[j]
+        return rows
+
+    limits = sorted(set(step.values()))
+    if not limits or not rows_within(limits[-1]):
+        return None, None
+    lo, hi = 0, len(limits) - 1                                        # the narrowest limit that still gets everything on
+    while lo < hi:
+        mid = (lo + hi) // 2
+        lo, hi = (lo, mid) if rows_within(limits[mid]) else (mid + 1, hi)
+    return rows_within(limits[lo]), limits[lo]
+
+
+def decoration_sheets(parts):
+    """The small parts in even rows: (the placed parts of each sheet, the spacing kept)."""
+    def sheet(rows, gap):                                              # in a column of two the shorter part is the top one
+        tree = down(*[across(*[cell(col[0]) if len(col) == 1 else down(*[cell(p) for p in sorted(col, key=lambda p: span([p])[1])])
+                               for col in row]) for row in rows])
+        return spread(tree, gap, 3 * gap)                              # a sheet with little on it keeps its parts together
+
+    for gap in spacings():                                             # one sheet, at the widest spacing it has room for
+        tries = [even_rows(columns_of(parts, gap, like), gap) for like in (1.0, 2.0, 3.0, 4.0)]
+        tries = [t for t in tries if t[0]]
+        if tries:
+            return [sheet(min(tries, key=lambda t: t[1])[0], gap)], gap
+    gap, sheets = APART, []                                            # too many for one sheet: fill a sheet, then start the next
+    cols = sorted(columns_of(parts, gap, 2.0), key=lambda col: -sum(span([p])[1] + gap for p in col))
+    while cols:
+        lo, hi = 0, len(cols)                                          # the most columns, tallest first, that one sheet takes
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            lo, hi = (mid, hi) if even_rows(cols[:mid], gap)[0] else (lo, mid - 1)
+        assert lo, "a decoration is too big for a sheet"
+        sheets.append(sheet(even_rows(cols[:lo], gap)[0], gap))
+        cols = cols[lo:]
+    return sheets, gap
 
 
 def weld(shapes, top):
@@ -1316,13 +1467,12 @@ def weld(shapes, top):
     return d, welded
 
 
-def write_sheet(name, placed):
+def write_sheet(name, placed, gap):
     for p in placed:
         x0, y0, x1, y1 = p.cut.bounds
-        assert x0 >= 3 and y0 >= 3 and x1 <= SHEET - 3 and y1 <= SHEET - 3, (p.name, p.cut.bounds)
-    for i, a in enumerate(placed):
-        for b in placed[i + 1:]:
-            assert a.cut.distance(b.cut) > 1.8, (a.name, b.name, a.cut.distance(b.cut))
+        assert min(x0, y0) >= MARGIN - 1e-6 and max(x1, y1) <= SHEET - MARGIN + 1e-6, (p.name, p.cut.bounds)
+    near = min(((a.cut.distance(b.cut), a.name, b.name) for i, a in enumerate(placed) for b in placed[i + 1:]), default=(gap, "", ""))
+    assert near[0] >= gap - 1e-6, ("parts closer than the spacing of their sheet", near)
     wood = unary_union([p.cut for p in placed])
     cut = "".join(outlines(p.cut, SHEET) for p in placed)
     solid = [g for p in placed for g in p.engrave]
@@ -1331,7 +1481,7 @@ def write_sheet(name, placed):
     assert burnt.difference(wood.buffer(-0.25)).area < 1e-6, "engraving runs off the wood"
     write_svg(os.path.join(OUT, name), SHEET, SHEET, [("engrave", both), ("cut", cut)])
     x0, y0, x1, y1 = wood.bounds
-    print(f"{name}: {len(placed)} parts, design measures {x1 - x0:.1f} x {y1 - y0:.1f} mm")
+    print(f"{name}: {len(placed)} parts, design measures {x1 - x0:.1f} x {y1 - y0:.1f} mm, parts {math.floor(near[0] * 10 + 1e-6) / 10:.1f} mm apart or more")
     return name
 
 
@@ -1410,16 +1560,33 @@ def check_fit():
     print("joint check passed: corner fingers, feet, roof tabs, ridge rail and yard slots all line up")
 
 
-def house_sheet(extras):
-    """The house, with as many of the extras as fit in the two spare corners of its sheet: returns (the parts placed, the extras left over)."""
-    front, back, side, r, b = gable(True), gable(False), side_wall(), roof(), bargeboard()
-    placed = [base_plate().moved(6, 6), side.moved(165, 9), side.moved(165, 57), ridge_rail().moved(242.5, 6, 90),
-              front.moved(6, 120), back.moved(89, 120), r.moved(172, 121),
-              b.moved(6, 218), b.moved(6, 237), r.moved(89, 207)]
-    for corner in ((164, 203, 294, 294), (256.5, 6, 294, 199.5)):
-        more, extras = fill(extras, *corner)
-        placed += more
-    return placed, extras
+def house_sheet(brackets):
+    """The house in three rows, with the wall brackets in the room beside it: (the parts placed, the brackets left over, the
+    spacing kept). Each bargeboard is tucked over the peak of a gable, the shape it was drawn to fit."""
+    front, back, side, r, b, plate, rail = gable(True), gable(False), side_wall(), roof(), bargeboard(), base_plate(), ridge_rail()
+
+    def tree(gap):
+        spare = list(brackets)
+
+        def a(label):                                                  # a bracket of this design, if there is one left
+            for p in spare:
+                if p.label == label:
+                    spare.remove(p)
+                    return cell(p)
+
+        top = across(cell(side), cell(side), a("little tree on a shelf"), a("little tree on a shelf"), a("robin on a branch"))
+        middle = across(cell(front, nest(b, front, gap)), cell(back, nest(b, back, gap)),
+                        down(across(cell(r), down(a("robin on a branch"), a("CANDY shop sign"))),
+                             across(a("stockings"), a("stockings"), a("COCOA shop sign"))))
+        bottom = across(cell(plate), down(cell(rail), cell(r)),
+                        down(a("lantern arm"), a("lantern arm"), a("birdhouse"), a("birdhouse")))
+        return down(top, middle, bottom), spare
+
+    for gap in spacings():
+        rows, spare = tree(gap)
+        if max(measure(rows, gap)) <= ROOM + 1e-9:
+            return spread(rows, gap), spare, gap
+    raise AssertionError("the house and its brackets do not fit one sheet")
 
 
 # ------------------------------------------------------------------ preview drawings (pictures for the README, not cut files)
@@ -1650,11 +1817,11 @@ def main():
         count[p.kind] = count.get(p.kind, 0) + 1
     print("decorations drawn:", ", ".join(f"{n} {k}" for k, n in count.items()))
     stock = [p for p in designs for _ in range(p.qty)]
-    house, spilt = house_sheet([p for p in stock if p.kind == "wall"])                # the wall brackets use up the spare wood beside the house
-    files = [write_sheet("mini_sheet_1_house_and_wall_brackets.svg", house)]
-    sheets = pack([p for p in stock if p.kind != "wall"] + spilt)
+    house, spilt, gap = house_sheet([p for p in stock if p.kind == "wall"])           # the wall brackets use up the spare wood beside the house
+    files = [write_sheet("mini_sheet_1_house_and_wall_brackets.svg", house, gap)]
+    sheets, gap = decoration_sheets([p for p in stock if p.kind != "wall"] + spilt)
     for i, placed in enumerate(sheets):
-        files.append(write_sheet(f"mini_sheet_{i + 2}_decorations{'_' + 'abc'[i] if len(sheets) > 1 else ''}.svg", placed))
+        files.append(write_sheet(f"mini_sheet_{i + 2}_decorations{'_' + 'abc'[i] if len(sheets) > 1 else ''}.svg", placed, gap))
     for f in os.listdir(OUT):                                          # sheets left over from an earlier layout
         if re.fullmatch(r"mini_sheet_.*\.svg", f) and f not in files:
             os.remove(os.path.join(OUT, f))
