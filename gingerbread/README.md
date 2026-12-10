@@ -71,6 +71,16 @@ plywood. `cut/cottage_sheets_preview.png` shows both. Regenerate with `python3 t
 
 The finished cottage is 120 x 95 mm on the ground and 120 mm to the ridge, on a 156 x 143 mm base plate.
 
+### If Studio will not split red from blue
+
+Studio can import the red and blue outlines as one Score layer. Use the per-operation files instead; each sheet has
+three, numbered in the order to run them:
+
+- `..._1_engrave.svg`, `..._2_score.svg`, `..._3_cut.svg`
+
+Import all three, give each the same X and Y position (every file is exactly 294 x 294 mm, thanks to four small
+corner marks in the waste), then set the third one to Cut.
+
 ### Before cutting
 
 - Measure the plywood. The slots are drawn for exactly 3.0 mm; if the sheet is not, change `T` at the top of the

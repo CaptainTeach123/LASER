@@ -337,12 +337,24 @@ def write_sheet(name, placed):
     for i, a in enumerate(placed):
         for b in placed[i + 1:]:
             assert a.cut.distance(b.cut) > 2.5, (a.name, b.name, a.cut.distance(b.cut))
-    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{SHEET:g}mm" height="{SHEET:g}mm" viewBox="0 0 {SHEET:g} {SHEET:g}">\n'
-           f'<g id="engrave" fill="#000000" fill-rule="evenodd" stroke="none">\n<path d="{"".join(eng)}"/>\n</g>\n'
-           f'<g id="score" fill="none" stroke="#0000ff" stroke-width="0.1">\n<path d="{"".join(score)}"/>\n</g>\n'
-           f'<g id="cut" fill="none" stroke="#ff0000" stroke-width="0.1">\n<path d="{"".join(cut)}"/>\n</g>\n</svg>\n')
+    head = f'<svg xmlns="http://www.w3.org/2000/svg" width="{SHEET:g}mm" height="{SHEET:g}mm" viewBox="0 0 {SHEET:g} {SHEET:g}">\n'
+    layer = {"engrave": f'<g id="engrave" fill="#000000" fill-rule="evenodd" stroke="none">\n<path d="{{}}"/>\n</g>\n',
+             "score": f'<g id="score" fill="none" stroke="#0000ff" stroke-width="0.1">\n<path d="{{}}"/>\n</g>\n',
+             "cut": f'<g id="cut" fill="none" stroke="#ff0000" stroke-width="0.1">\n<path d="{{}}"/>\n</g>\n'}
+    paths = {"engrave": "".join(eng), "score": "".join(score), "cut": "".join(cut)}
     os.makedirs(OUT, exist_ok=True)
-    open(os.path.join(OUT, name), "w").write(svg)
+    open(os.path.join(OUT, name), "w").write(head + "".join(layer[k].format(paths[k]) for k in ("engrave", "score", "cut")) + "</svg>\n")
+    # One file per operation as well, for when Studio will not split the colours. Each carries the same four
+    # corner marks in the waste, so all three have the same outer size and line up when given the same position.
+    lo, hi, arm, fat = 3.0, SHEET - 3.0, 2.0, 0.4
+    ticks, blocks = "", ""
+    for cx, cy, sx, sy in ((lo, lo, 1, 1), (hi, lo, -1, 1), (hi, hi, -1, -1), (lo, hi, 1, -1)):
+        ticks += f"M{cx + sx * arm:.3f},{cy:.3f}L{cx:.3f},{cy:.3f}L{cx:.3f},{cy + sy * arm:.3f}"
+        blocks += (f"M{cx:.3f},{cy:.3f}L{cx + sx * arm:.3f},{cy:.3f}L{cx + sx * arm:.3f},{cy + sy * fat:.3f}L{cx + sx * fat:.3f},{cy + sy * fat:.3f}"
+                   f"L{cx + sx * fat:.3f},{cy + sy * arm:.3f}L{cx:.3f},{cy + sy * arm:.3f}Z")
+    for n, k in enumerate(("engrave", "score", "cut"), 1):
+        marks = blocks if k == "engrave" else ticks
+        open(os.path.join(OUT, name.replace(".svg", f"_{n}_{k}.svg")), "w").write(head + layer[k].format(paths[k] + marks) + "</svg>\n")
     print(f"{name}: {len(placed)} parts, {len(cut)} cut paths, {len(score)} score lines, {len(eng)} engraved shapes")
 
 
