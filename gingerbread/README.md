@@ -1,6 +1,7 @@
 # Modular gingerbread village (concept)
 
-Concept stage: `modular_concept.png` shows six builds from one kit. No cut files exist yet.
+`modular_concept.png` shows six builds from one kit. Cut files exist for the core cottage (see below); the other
+modules are still concept only.
 Regenerate the render with `python3 tools/gingerbread_concept.py`.
 
 ## The kit
@@ -49,12 +50,43 @@ none of it adds pieces.
 
 ## How the cut files will tell xTool what to do
 
-The render is a picture, not a cut file. When the cut files are made, each operation gets its own colour so
-xTool Studio can be given one setting per colour:
+The render is a picture, not a cut file. In the cut files each operation has its own colour so xTool Studio
+can be given one setting per colour:
 
 | Colour | Operation |
 | --- | --- |
 | Red hairline stroke | Cut (panel outlines, window and slot holes) |
 | Blue hairline stroke | Score (brick, siding, stone and shingle lines) |
 | Black fill | Engrave (icing piping, lettering, solid decoration) |
+
+## Core cottage cut files
+
+`cut/cottage_sheet_1_walls.svg` and `cut/cottage_sheet_2_roof_base.svg`, each a 300 x 300 mm sheet of 3 mm
+plywood. `cut/cottage_sheets_preview.png` shows both. Regenerate with `python3 tools/make_gingerbread_cottage.py`.
+
+| Sheet | Parts |
+| --- | --- |
+| 1 | Front gable (door, two arched windows), back gable (round window), two side walls (two square windows each) |
+| 2 | Two roof panels, base plate, two icicle bargeboards |
+
+The finished cottage is 120 x 95 mm on the ground and 120 mm to the ridge, on a 156 x 143 mm base plate.
+
+### Before cutting
+
+- Measure the plywood. The slots are drawn for exactly 3.0 mm; if the sheet is not, change `T` at the top of the
+  script and regenerate.
+- `KERF` (0.15 mm) is how much the laser burns away. Tabs are drawn that much wider and slots that much narrower.
+  If the joints come out loose, raise it; if they will not go together, lower it.
+- In xTool Studio set red to cut, blue to score and black to engrave, and run them in that order: engrave, score, cut.
+- These files have not been cut yet. Cut one side wall and the base plate first to check the fit.
+
+### Assembly
+
+1. Stand the two side walls between the two gables; the corner fingers interlock.
+2. Press the four walls' feet into the slots in the base plate. The door faces the cobbled path.
+3. Lower each roof panel onto the gables so the sloping tabs come up through its slots, icing ridge to the top.
+4. Glue a bargeboard flat against each gable, tucked up under the roof overhang.
+5. A battery tea light fits up through the hole in the base plate.
+
+The roof panels meet edge to edge at the ridge and leave a small V-shaped groove along the top.
 
