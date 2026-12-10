@@ -48,47 +48,50 @@ none of it adds pieces.
 - Roofs: candy buttons on alternate shingle courses, an icing ridge cap and piped eaves.
 - Base plates: cobbled path to the door and a scatter of snowflakes.
 
-## How the cut files will tell xTool what to do
+## How the cut files tell xTool what to do
 
-The render is a picture, not a cut file. In the cut files each operation has its own colour so xTool Studio
-can be given one setting per colour:
+The render is a picture, not a cut file. Each cut file holds two objects and nothing else, so xTool Studio only
+has to tell a line from a filled shape. It never has to tell one line colour from another.
 
-| Colour | Operation |
+| In the file | Operation |
 | --- | --- |
-| Red hairline stroke | Cut (panel outlines, window and slot holes) |
-| Blue hairline stroke | Score (brick, siding, stone and shingle lines) |
-| Black fill | Engrave (icing piping, lettering, solid decoration) |
+| Red line | Cut (panel outlines, window and slot holes) |
+| Black filled shape | Engrave (icing piping and solid decoration, plus the brick, shingle, plank and cobble lines, drawn 0.4 mm wide) |
 
 ## Core cottage cut files
 
-`cut/cottage_sheet_1_walls.svg` and `cut/cottage_sheet_2_roof_base.svg`, each a 300 x 300 mm sheet of 3 mm
-plywood. `cut/cottage_sheets_preview.png` shows both. Regenerate with `python3 tools/make_gingerbread_cottage.py`.
+One SVG per 300 x 300 mm sheet of 3 mm plywood. `cut/cottage_sheets_preview.png` shows both. Regenerate with
+`python3 tools/make_gingerbread_cottage.py`.
 
-| Sheet | Parts |
-| --- | --- |
-| 1 | Front gable (door, two arched windows), back gable (round window), two side walls (two square windows each) |
-| 2 | Two roof panels, base plate, two icicle bargeboards |
+| File | Parts | Size after import |
+| --- | --- | --- |
+| `cut/cottage_sheet_1_walls.svg` | Front gable (door, two arched windows), back gable (round window), two side walls (two square windows each) | 250 x 195 mm |
+| `cut/cottage_sheet_2_roof_base.svg` | Two roof panels, base plate, two icicle bargeboards | 284 x 279 mm |
 
 The finished cottage is 120 x 95 mm on the ground and 120 mm to the ridge, on a 156 x 143 mm base plate.
 
-### If Studio will not split red from blue
+### In xTool Studio
 
-Studio can import the red and blue outlines as one Score layer. Use the per-operation files instead; each sheet has
-three, numbered in the order to run them:
+1. Import one sheet file. Do not resize it; check it against the size in the table.
+2. Studio brings the black shapes in as Engrave and the red lines in as Score. Change the red lines from Score to
+   Cut. That is the only change to make.
+3. Set power and speed for 3 mm plywood. The engraving has to run before the cut.
 
-- `..._1_engrave.svg`, `..._2_score.svg`, `..._3_cut.svg`
+### Scored texture (optional)
 
-Import all three, give each the same X and Y position (every file is exactly 294 x 294 mm, thanks to four small
-corner marks in the waste), then set the third one to Cut.
+`cut/scored/` holds the same two sheets with the brick, shingle, plank and cobble lines as blue score lines
+instead of engraved strips. Scoring is quicker and the lines are finer, but it only works if Studio lists the red
+and the blue lines separately: red goes to Cut, blue stays Score. If Studio shows them as one, use the main files.
 
 ### Before cutting
 
-- Measure the plywood. The slots are drawn for exactly 3.0 mm; if the sheet is not, change `T` at the top of the
-  script and regenerate.
+- Cut `cut/fit_test.svg` from a scrap first. It is a 15 mm tab and its slot, the same sizes as the real joints.
+  The tab should push into the slot by hand and stay there.
+- The slots are drawn for plywood exactly 3.0 mm thick. If the scrap rattles or will not go in across its
+  thickness, measure the sheet, change `T` at the top of the script and regenerate.
 - `KERF` (0.15 mm) is how much the laser burns away. Tabs are drawn that much wider and slots that much narrower.
-  If the joints come out loose, raise it; if they will not go together, lower it.
-- In xTool Studio set red to cut, blue to score and black to engrave, and run them in that order: engrave, score, cut.
-- These files have not been cut yet. Cut one side wall and the base plate first to check the fit.
+  If the tab is loose along its length, raise it; if it will not go in, lower it.
+- The cottage has not been cut yet, and these files have not been tested in xTool Studio.
 
 ### Assembly
 

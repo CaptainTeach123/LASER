@@ -1,21 +1,29 @@
 #!/usr/bin/env python3
 """Cut files for the core gingerbread cottage (3 mm plywood, press-fit).
 
-Two 300 x 300 mm sheets:
+Two 300 x 300 mm sheets, one SVG each:
   sheet 1  front gable, back gable, two side walls
   sheet 2  two roof panels, base plate, two icicle bargeboards
 
-Colours tell xTool Studio what each line is for:
-  red stroke   cut
-  blue stroke  score   (brick courses, shingles, door planks, cobbles)
-  black fill   engrave (icing piping, window frames, sills, gumdrops)
+Each file holds two objects and nothing else, so xTool Studio has only two things to tell apart:
+  red line     cut      (outlines, window panes, slots)
+  black fill   engrave  (icing piping, window frames, gumdrops, and the brick, shingle, plank
+                         and cobble lines, drawn as strips LINE wide)
+Studio brings a filled shape in as Engrave and a line in as Score, so the one change to make after
+importing is Score -> Cut. It never has to tell one line colour from another.
+
+The same sheets are also written to cut/scored/ with the texture left as blue score lines, which
+run faster and burn finer. Those only work if Studio lists the red and the blue lines separately.
+
+fit_test.svg is a tab and a slot with the real joint sizes, to cut from a scrap first.
 
 Every part is built as real geometry in millimetres, y up, then flipped for SVG.
 Tabs are drawn KERF wider and slots KERF narrower than nominal, so that after the
 laser has burnt its kerf away they come out line-to-line.
 """
 import math, os
-from shapely.geometry import Polygon, LineString, MultiLineString, Point, box
+from shapely.geometry import Polygon, LineString, Point, box
+from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 from shapely import affinity
 
@@ -36,6 +44,10 @@ SIDE_FEET = ((20, 35), (60, 75))
 RAKE_TABS = ((18, 33), (52, 67))     # tabs into the roof, measured down each sloping edge from the ridge
 PLATE_W, PLATE_D, PLATE_X, PLATE_Y = W + 36, D + 48, 18.0, 30.0   # base plate and where the house sits on it
 SHEET = 300.0
+LINE = 0.4         # width of an engraved texture line (brick, shingles, planks, cobbles)
+GAP = 0.8          # bare wood kept between a texture line and the solid engraving beside it
+COURSE, BRICK = 4.6, 13.0            # brick course height and brick length
+BRICK_Y0, BRICK_N = 3 * COURSE, 8    # brickwork starts above the gumdrop skirting and stops under the icing swags
 k2 = KERF / 2
 
 
@@ -66,24 +78,31 @@ def polys_of(geom):
 
 
 class Part:
-    def __init__(self, name, outline):
-        self.name, self.cut, self.score, self.engrave = name, outline, [], []
+    """cut: the outline with its holes.  engrave: solid shapes.  lines: texture drawn as centre lines."""
 
-    def finish(self, keep_clear=None):
-        """Trim the scoring and engraving so they stay on the wood and off each other."""
+    def __init__(self, name, outline):
+        self.name, self.cut, self.lines, self.whole, self.engrave = name, outline, [], [], []
+
+    def finish(self, keep_clear=None, face=None):
+        """Trim the texture lines and the solid engraving so they stay on the wood and off each other.
+        face is the part of the panel that shows; texture is kept off the tabs and feet outside it."""
         body = self.cut
         ink = unary_union(self.engrave).intersection(body.buffer(-0.3)) if self.engrave else Polygon()
-        clear = body.buffer(-1.0).difference(ink.buffer(0.5))
+        clear = body.buffer(-1.0).difference(ink.buffer(GAP))
+        if face is not None:
+            clear = clear.intersection(face.buffer(-1.0))
         if keep_clear is not None:
             clear = clear.difference(keep_clear)
-        self.score = [l for l in lines_of(unary_union(self.score).intersection(clear)) if l.length > 0.8] if self.score else []
+        self.lines = [l for g in self.lines for l in lines_of(g.intersection(clear)) if l.length > 3.0] \
+            + [l for l in self.whole if clear.covers(l)]                 # a brick joint is kept whole or not at all
+        self.whole = []
         self.engrave = polys_of(ink)
         return self
 
     def moved(self, dx, dy, rot=0):
         out = Part(self.name, None)
         f = lambda g: affinity.translate(affinity.rotate(g, rot, origin=(0, 0)), dx, dy)
-        out.cut, out.score, out.engrave = f(self.cut), [f(g) for g in self.score], [f(g) for g in self.engrave]
+        out.cut, out.lines, out.engrave = f(self.cut), [f(g) for g in self.lines], [f(g) for g in self.engrave]
         return out
 
 
@@ -115,29 +134,31 @@ def skirting(x0, x1, y):
     return out
 
 
-def brick(x0, x1, y0, y1):
-    out, y, k = [], y0, 0
-    while y < y1:
-        out.append(LineString([(x0, y), (x1, y)]))
-        x = x0 + (6.5 if k % 2 else 0)
-        while x < x1:
-            out.append(LineString([(x, y), (x, min(y + 4.6, y1))]))
-            x += 13
-        y += 4.6; k += 1
-    return out
+def brick(x0, x1, y0, courses):
+    """Returns (course lines, joints). The joints come back separately because half a joint looks like a stray mark."""
+    rows, joints = [], []
+    for k in range(courses + 1):
+        y = y0 + k * COURSE
+        rows.append(LineString([(x0, y), (x1, y)]))
+        if k < courses:
+            x = x0 + (BRICK / 2 if k % 2 else 0)
+            while x < x1:
+                joints.append(LineString([(x, y), (x, y + COURSE)]))
+                x += BRICK
+    return rows, joints
 
 
 def scales(x0, x1, y0, y1, sw=7.0, row=4.4):
-    """Fish-scale shingles: rows of little arcs, every other row shifted half a scale."""
-    out, y, k = [], y1, 0
-    while y > y0 - row:
+    """Fish-scale shingles: rows of little arcs, every other row shifted half a scale. The lowest row sits whole on y0."""
+    out, y, k = [], y0 + sw / 2, 0
+    while y - sw / 2 < y1:
         x = x0 - sw / 2 * (k % 2)
         pts = []
         while x < x1 + sw:
             pts += arc(x + sw / 2, y, sw / 2, sw / 2, math.pi, 2 * math.pi, 8)
             x += sw
         out.append(LineString(pts))
-        y -= row; k += 1
+        y += row; k += 1
     return out
 
 
@@ -181,7 +202,8 @@ def heart(cx, cy, s):
 
 # ------------------------------------------------------------------ parts
 def gable(front):
-    body = Polygon([(0, 0), (W, 0), (W, H), (W / 2, H + RISE), (0, H)])
+    face = Polygon([(0, 0), (W, 0), (W, H), (W / 2, H + RISE), (0, H)])
+    body = face
     for a, b in FINGERS:                                               # corner notches
         body = body.difference(box(-1, a + k2, T, b - k2)).difference(box(W - T, a + k2, W + 1, b - k2))
     for a, b in GABLE_FEET:                                            # feet into the base plate
@@ -202,36 +224,41 @@ def gable(front):
             h, i = arch_window(cx, 32, 18, 28); holes += h; ink += i
         dw, dh = 24.0, 42.0
         door = Polygon([(W / 2 - dw / 2, 0), (W / 2 + dw / 2, 0)] + arc(W / 2, dh - dw / 2, dw / 2, dw / 2, 0, math.pi))
-        ink += [door.buffer(2.8, join_style=1).difference(door.buffer(0.5)).intersection(box(0, 2.6, W, H)),      # icing arch
+        ink += [door.buffer(3.2, join_style=1).difference(door.buffer(1.1)).intersection(box(0, 2.6, W, H)),      # icing arch
                 box(W / 2 - dw / 2 - 5, 0.3, W / 2 + dw / 2 + 5, 2.6),                                           # doorstep
                 Point(W / 2 + dw * 0.3, dh * 0.42).buffer(1.5), heart(W / 2, dh * 0.74, 3.4)]
         for y in (dh * 0.22, dh * 0.6):                                                                          # strap hinges
             ink.append(stroke([(W / 2 - dw / 2 + 0.6, y), (W / 2 - dw / 2 + dw * 0.42, y)], 1.0))
-        quiet.append(door.buffer(3.4))
+        quiet.append(door.buffer(3.6))
         ink.append(Point(W / 2, H + RISE - 38).buffer(7).difference(Point(W / 2, H + RISE - 38).buffer(4.2)))    # wreath ring
+        quiet.append(Point(W / 2, H + RISE - 38).buffer(7))                                                     # no shingles showing through it
     else:
         h, i = round_window(W / 2, 34, 13); holes += h; ink += i
         ink.append(heart(W / 2, H + RISE - 36, 6))
     foot = skirting(7, W - 7, 0)
-    ink += swag(7, W - 7, H - 2.4) + ([g.difference(door.buffer(3.8)) for g in foot] if front else foot)
+    if front:                                                          # the skirting stops either side of the door
+        gap = door.buffer(4.2)
+        foot = [foot[0].difference(gap).buffer(-0.4).buffer(0.4)] + [g for g in foot[1:] if not g.intersects(gap)]      # wave ends rounded off
+    ink += swag(7, W - 7, H - 2.4) + foot
     p.cut = body.difference(unary_union(holes))
     p.engrave = ink
-    p.score += brick(0, W, 0, H - 0.6) + [LineString([(0, H), (W, H)])] + [g.intersection(box(0, H + 0.9, W, H + RISE)) for g in scales(0, W, H + 1.5, H + RISE)]
+    rows, p.whole = brick(0, W, BRICK_Y0, BRICK_N)
+    p.lines += rows + [LineString([(0, H), (W, H)])] + scales(0, W, H + 1.6, H + RISE)
     glass = unary_union(holes).buffer(3.0)
     joints = unary_union([box(-1, 0, T + 1.2, H), box(W - T - 1.2, 0, W + 1, H)])
     keep = unary_union([glass, joints] + quiet)
-    p.finish(keep)
-    p.score = [l for l in p.score if l.length > 3 or l.bounds[1] < H + 0.5]      # no stray shingle cusps along the eave line
+    p.finish(keep, face)
     if front:                                                          # the door keeps its own outline and planks
         extra = [LineString(door.exterior.coords).intersection(box(0, 0.3, W, H))] + \
                 [LineString([(W / 2 - dw / 2 + dw * i / 4, 3.2), (W / 2 - dw / 2 + dw * i / 4, dh - dw * 0.42)]) for i in (1, 2, 3)]
-        inkb = unary_union(p.engrave).buffer(0.4)
-        p.score += [l for g in extra for l in lines_of(g.difference(inkb)) if l.length > 0.8]
+        inkb = unary_union(p.engrave).buffer(GAP)
+        p.lines += [l for g in extra for l in lines_of(g.difference(inkb)) if l.length > 3.0]
     return p
 
 
 def side_wall():
-    body = box(0, 0, D, H)
+    face = box(0, 0, D, H)
+    body = face
     notches = [(0, FINGERS[0][0])] + [(FINGERS[i][1], FINGERS[i + 1][0]) for i in range(len(FINGERS) - 1)] + [(FINGERS[-1][1], H)]
     for a, b in notches:
         lo, hi = (a - 1 if a == 0 else a + k2), (b + 1 if b == H else b - k2)
@@ -245,8 +272,8 @@ def side_wall():
     ink += swag(8, D - 8, H - 2.6, 5.5) + skirting(8, D - 8, 0)
     p.cut = body.difference(unary_union(holes))
     p.engrave = ink
-    p.score = brick(0, D, 0, H)
-    return p.finish(unary_union([unary_union(holes).buffer(3.0), box(-1, 0, T + 1.2, H), box(D - T - 1.2, 0, D + 1, H)]))
+    p.lines, p.whole = brick(0, D, BRICK_Y0, BRICK_N)
+    return p.finish(unary_union([unary_union(holes).buffer(3.0), box(-1, 0, T + 1.2, H), box(D - T - 1.2, 0, D + 1, H)]), face)
 
 
 def roof():
@@ -268,7 +295,7 @@ def roof():
         while x < ROOF_L + sw:
             row += arc(x + sw / 2, y, sw / 2, sw * 0.42, math.pi, 2 * math.pi, 8)
             x += sw
-        p.score.append(LineString(row))
+        p.lines.append(LineString(row))
         if k % 2 == 0:
             p.engrave += [Point(sw * (i + 0.5), y + 3.6).buffer(0.95) for i in range(n)]      # candy buttons
         y -= 9; k += 1
@@ -294,12 +321,12 @@ def base_plate():
     y, k = 7.0, 0
     while y < PLATE_Y - 4:                                             # cobbled path to the door
         for dx in ((-8.5, 0, 8.5) if k % 2 else (-4.2, 4.2)):
-            p.score.append(LineString(arc(PLATE_X + W / 2 + dx, y, 3.6, 2.5, 0, math.tau, 20)))
+            p.lines.append(LineString(arc(PLATE_X + W / 2 + dx, y, 3.6, 2.5, 0, math.tau, 20)))
         y += 6.2; k += 1
     for i in range(14):                                                # a scatter of snowflakes
         fx, fy = 12 + (i * 53.7) % (PLATE_W - 24), 8 + (i * 31.3 + (i % 3) * 17) % 16
         if abs(fx - PLATE_X - W / 2) > 17:
-            p.score += [LineString([(fx + 2.4 * math.cos(a), fy + 2.4 * math.sin(a)), (fx - 2.4 * math.cos(a), fy - 2.4 * math.sin(a))]) for a in (0, math.pi / 3, 2 * math.pi / 3)]
+            p.lines += [LineString([(fx + 2.4 * math.cos(a), fy + 2.4 * math.sin(a)), (fx - 2.4 * math.cos(a), fy - 2.4 * math.sin(a))]) for a in (0, math.pi / 3, 2 * math.pi / 3)]
     return p.finish(unary_union(slots).buffer(1.5))
 
 
@@ -320,42 +347,74 @@ def bargeboard(t=8.5):
 
 
 # ------------------------------------------------------------------ output
-def path(coords, close=True):
-    return "M" + "L".join(f"{x:.3f},{SHEET - y:.3f}" for x, y in coords) + ("Z" if close else "")
+# Every path carries its own colours, both as attributes and as a style, so nothing depends on a parent group.
+PAINT = {"engrave": 'fill="#000000" fill-rule="evenodd" stroke="none" style="fill:#000000;fill-rule:evenodd;stroke:none"',
+         "score": 'fill="none" stroke="#0000ff" stroke-width="0.1" style="fill:none;stroke:#0000ff;stroke-width:0.1"',
+         "cut": 'fill="none" stroke="#ff0000" stroke-width="0.1" style="fill:none;stroke:#ff0000;stroke-width:0.1"'}
+
+
+def trail(coords, top, close=True):
+    return "M" + "L".join(f"{x:.3f},{top - y:.3f}" for x, y in coords) + ("Z" if close else "")
+
+
+def outlines(geom, top):
+    """Cut lines for a part: holes first, then the outline that frees it from the sheet."""
+    return "".join("".join(trail(r.coords[:-1], top) for r in poly.interiors) + trail(poly.exterior.coords[:-1], top) for poly in polys_of(geom))
+
+
+def filled(shapes, top):
+    """One welded shape with no overlaps. Outer rings run one way and holes the other, so a hole stays a hole
+    whichever fill rule the importer uses. Slivers too small to engrave are dropped."""
+    d, welded = "", unary_union(shapes).simplify(0.004)
+    for poly in polys_of(welded):
+        if poly.area < 0.05:
+            continue
+        poly = orient(Polygon(poly.exterior, [r for r in poly.interiors if Polygon(r).area > 0.03]), 1.0)
+        d += trail(poly.exterior.coords[:-1], top) + "".join(trail(r.coords[:-1], top) for r in poly.interiors)
+    return d, welded
+
+
+def write_svg(file, width, height, layers):
+    """layers: (kind, path data) in the order they should be run. One path per kind, nothing else in the file."""
+    os.makedirs(os.path.dirname(file), exist_ok=True)
+    body = "".join(f'<path id="{kind}" {PAINT[kind]} d="{d}"/>\n' for kind, d in layers if d)
+    open(file, "w").write('<?xml version="1.0" encoding="UTF-8"?>\n'
+                          f'<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="{width:g}mm" height="{height:g}mm" viewBox="0 0 {width:g} {height:g}">\n'
+                          + body + "</svg>\n")
 
 
 def write_sheet(name, placed):
-    cut, score, eng = [], [], []
     for p in placed:
         x0, y0, x1, y1 = p.cut.bounds
         assert x0 >= 3 and y0 >= 3 and x1 <= SHEET - 3 and y1 <= SHEET - 3, (p.name, p.cut.bounds)
-        for poly in polys_of(p.cut):
-            cut += [path(r.coords[:-1]) for r in poly.interiors] + [path(poly.exterior.coords[:-1])]      # holes before outlines
-        score += [path(l.coords, False) for l in p.score]
-        for poly in p.engrave:
-            eng.append(path(poly.exterior.coords[:-1]) + "".join(path(r.coords[:-1]) for r in poly.interiors))
     for i, a in enumerate(placed):
         for b in placed[i + 1:]:
             assert a.cut.distance(b.cut) > 2.5, (a.name, b.name, a.cut.distance(b.cut))
-    head = f'<svg xmlns="http://www.w3.org/2000/svg" width="{SHEET:g}mm" height="{SHEET:g}mm" viewBox="0 0 {SHEET:g} {SHEET:g}">\n'
-    layer = {"engrave": f'<g id="engrave" fill="#000000" fill-rule="evenodd" stroke="none">\n<path d="{{}}"/>\n</g>\n',
-             "score": f'<g id="score" fill="none" stroke="#0000ff" stroke-width="0.1">\n<path d="{{}}"/>\n</g>\n',
-             "cut": f'<g id="cut" fill="none" stroke="#ff0000" stroke-width="0.1">\n<path d="{{}}"/>\n</g>\n'}
-    paths = {"engrave": "".join(eng), "score": "".join(score), "cut": "".join(cut)}
-    os.makedirs(OUT, exist_ok=True)
-    open(os.path.join(OUT, name), "w").write(head + "".join(layer[k].format(paths[k]) for k in ("engrave", "score", "cut")) + "</svg>\n")
-    # One file per operation as well, for when Studio will not split the colours. Each carries the same four
-    # corner marks in the waste, so all three have the same outer size and line up when given the same position.
-    lo, hi, arm, fat = 3.0, SHEET - 3.0, 2.0, 0.4
-    ticks, blocks = "", ""
-    for cx, cy, sx, sy in ((lo, lo, 1, 1), (hi, lo, -1, 1), (hi, hi, -1, -1), (lo, hi, 1, -1)):
-        ticks += f"M{cx + sx * arm:.3f},{cy:.3f}L{cx:.3f},{cy:.3f}L{cx:.3f},{cy + sy * arm:.3f}"
-        blocks += (f"M{cx:.3f},{cy:.3f}L{cx + sx * arm:.3f},{cy:.3f}L{cx + sx * arm:.3f},{cy + sy * fat:.3f}L{cx + sx * fat:.3f},{cy + sy * fat:.3f}"
-                   f"L{cx + sx * fat:.3f},{cy + sy * arm:.3f}L{cx:.3f},{cy + sy * arm:.3f}Z")
-    for n, k in enumerate(("engrave", "score", "cut"), 1):
-        marks = blocks if k == "engrave" else ticks
-        open(os.path.join(OUT, name.replace(".svg", f"_{n}_{k}.svg")), "w").write(head + layer[k].format(paths[k] + marks) + "</svg>\n")
-    print(f"{name}: {len(placed)} parts, {len(cut)} cut paths, {len(score)} score lines, {len(eng)} engraved shapes")
+    wood = unary_union([p.cut for p in placed])
+    cut = "".join(outlines(p.cut, SHEET) for p in placed)
+    solid = [g for p in placed for g in p.engrave]
+    lines = [l for p in placed for l in p.lines]
+    strips = [l.buffer(LINE / 2, cap_style=2, join_style=1, resolution=4) for l in lines]      # square ends, rounded bends
+    both, burnt = filled(solid + strips, SHEET)
+    assert burnt.difference(wood.buffer(-0.25)).area < 1e-6, "engraving runs off the wood"
+    write_svg(os.path.join(OUT, name), SHEET, SHEET, [("engrave", both), ("cut", cut)])
+    write_svg(os.path.join(OUT, "scored", name.replace(".svg", "_scored.svg")), SHEET, SHEET,
+              [("engrave", filled(solid, SHEET)[0]), ("score", "".join(trail(l.coords, SHEET, False) for l in lines)), ("cut", cut)])
+    x0, y0, x1, y1 = wood.bounds
+    print(f"{name}: {len(placed)} parts, {len(lines)} texture lines, engraved area {burnt.area:.0f} mm2, "
+          f"design measures {x1 - x0:.1f} x {y1 - y0:.1f} mm")
+
+
+def write_fit_test():
+    """A tab and a slot the same size as the wall feet and the base-plate slots, on two scraps."""
+    a, b, top = 12.5, 27.5, 52.0
+    tab = box(0, 0, 40, 16).union(box(a - k2, -T, b + k2, 0.01))
+    slot = box(0, 0, 40, 20).difference(box(a + k2, 8.5 + k2, b - k2, 8.5 + T - k2))
+    for (fa, fb) in GABLE_FEET + SIDE_FEET:                            # the real feet are the same 15 mm
+        assert abs((fb - fa) - (b - a)) < 1e-9
+    placed = [affinity.translate(tab, 5, 8), affinity.translate(slot, 5, 28)]
+    write_svg(os.path.join(OUT, "fit_test.svg"), 50, top, [("cut", "".join(outlines(g, top) for g in placed))])
+    print(f"fit_test.svg: tab {b - a + KERF:.2f} mm into a slot {b - a - KERF:.2f} x {T - KERF:.2f} mm")
 
 
 def check_fit():
@@ -392,6 +451,7 @@ def main():
     r, b = roof(), bargeboard()
     write_sheet("cottage_sheet_2_roof_base.svg", [r.moved(8, 188), r.moved(131, 188), base_plate().moved(8, 8),
                                                   b.moved(172, 30), b.moved(172, 60)])
+    write_fit_test()
 
 
 if __name__ == "__main__":
