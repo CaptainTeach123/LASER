@@ -107,7 +107,7 @@ Map data (c) OpenStreetMap contributors, ODbL.
 
 ## Modular gingerbread village
 
-Concept render and kit description in `gingerbread/` (no cut files yet).
+Concept render and kit description in `gingerbread/`; cut files for the core cottage in `gingerbread/cut/`.
 
 ## Garden City Regional Airport slate coaster
 
