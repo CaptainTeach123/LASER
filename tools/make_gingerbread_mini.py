@@ -177,37 +177,157 @@ def leaf(x, y, length, width, rot=0.0):
     return affinity.translate(affinity.rotate(Polygon(pts), rot, origin=(0, 0)), x, y)
 
 
-def mound(w, h=2.4, x=0.0):
-    """A low drift of snow to stand on."""
-    return Polygon([(x - w / 2, 0)] + arc(x, 0.5, w / 2, h - 0.5, math.pi, 0, 16) + [(x + w / 2, 0)])
+def mound(w, h=2.6, x=0.0):
+    """A drift of snow to stand in: flat underneath, a full 2 mm thick right to its ends, and a little higher in the middle."""
+    slab = box(x - w / 2, 0, x + w / 2, 2.1).intersection(R(x - w / 2, -3, x + w / 2, 2.1, 1.2))      # only the top corners are rounded
+    return U(slab, Polygon(arc(x, 1.4, w / 2 - 0.6, h - 1.4, 0, math.pi, 20)))
 
 
-def bow(x, y, s):
-    """A ribbon bow about 2 s wide: (its outline, the creases to engrave)."""
-    half = U(E(x + 0.55 * s, y + 0.05 * s, 0.52 * s, 0.30 * s, 16), P((x, y + 0.1 * s), (x + 0.62 * s, y - 0.95 * s), (x + 0.16 * s, y - 0.9 * s)))
-    ink = [C(x, y, 0.2 * s)] + [ln([(x + f * 0.32 * s, y + 0.03 * s), (x + f * 0.8 * s, y + 0.1 * s)], 0.5) for f in (-1, 1)]
-    return U(half, flip(half, x), C(x, y, 0.27 * s)), ink
+def bow(x, y, s, tilt=0.0):
+    """A ribbon bow about 2.3 s wide with its knot at (x, y): (its outline, the folds to engrave)."""
+    k = lambda pts: [(px * s, py * s) for px, py in pts]
+    half = U(blob(*k([(0.05, 0.12), (0.45, 0.50), (0.95, 0.55), (1.16, 0.18), (1.02, -0.20), (0.55, -0.22), (0.05, -0.12)])),
+             Polygon(k([(-0.16, 0.0), (0.34, 0.0), (1.04, -0.90), (0.36, -1.08)])))
+    fold = [ln(k([(0.32, 0.05), (0.84, 0.17)]), 0.5)]
+    if s >= 5.5:                                                       # a big bow has room for the inside of each loop
+        fold = [loop(blob(*k([(0.36, 0.13), (0.58, 0.32), (0.86, 0.35), (0.97, 0.16), (0.87, -0.03), (0.58, -0.05)])), 0.5), ln(k([(0.36, -0.38), (0.66, -0.80)]), 0.5)]
+    place = lambda g: affinity.translate(affinity.rotate(g, tilt, origin=(0, 0)), x, y)
+    return place(U(half, flip(half), C(0, 0, 0.29 * s))), [place(g) for g in [C(0, 0, 0.19 * s)] + fold + [flip(g) for g in fold]]
 
 
-def tube(pts, width, pitch=3.4, band=1.6, slant=1.8):
-    """A candy-striped stick along a centre line: (its outline, the stripes to engrave)."""
+def tube(pts, width, pitch=3.4, band=1.6, slant=1.8, pin=0.0):
+    """A candy-striped stick along a centre line: (its outline, the stripes to engrave). pin adds a fine stripe between the bold ones."""
     line = LineString(pts)
-    n = max(8, int(line.length / 0.35))
-    step = line.length / n
-    mid = [line.interpolate(i * step) for i in range(n + 1)]
-    left, right = [], []
-    for i, m in enumerate(mid):
-        a, b = mid[max(i - 1, 0)], mid[min(i + 1, n)]
-        dx, dy = b.x - a.x, b.y - a.y
-        ll = math.hypot(dx, dy)
-        left.append((m.x - dy / ll * width / 2, m.y + dx / ll * width / 2))
-        right.append((m.x + dy / ll * width / 2, m.y - dx / ll * width / 2))
+
+    def rim(s, f):                                                     # a point on one edge of the stick, s along it
+        a, b, m = line.interpolate(max(s - 0.05, 0.0)), line.interpolate(min(s + 0.05, line.length)), line.interpolate(s)
+        d = math.hypot(b.x - a.x, b.y - a.y)
+        return (m.x - f * (b.y - a.y) / d * width / 2, m.y + f * (b.x - a.x) / d * width / 2)
+
+    def stripe(s0, wide):
+        n = max(2, int(wide / 0.3) + 1)
+        return Polygon([rim(s0 + wide * i / n, 1) for i in range(n + 1)] + [rim(s0 + slant + wide * i / n, -1) for i in range(n, -1, -1)]).buffer(0)
+
     stripes, s = [], pitch * 0.25
     while s + slant + band < line.length:
-        i0, i1, j0, j1 = int(s / step), int((s + band) / step), int((s + slant) / step), int((s + slant + band) / step)
-        stripes.append(Polygon(left[i0:i1 + 1] + right[j0:j1 + 1][::-1]).buffer(0))
+        stripes.append(stripe(s, band))
+        if pin and s + (pitch + band - pin) / 2 + slant + pin < line.length:
+            stripes.append(stripe(s + (pitch + band - pin) / 2, pin))
         s += pitch
     return line.buffer(width / 2, cap_style=1, join_style=1), stripes
+
+
+def sym(g, x=0.0):
+    """A shape together with its mirror image."""
+    return U(g, flip(g, x))
+
+
+def both(shapes, x=0.0):
+    """Engraving for one side, and the same again mirrored."""
+    shapes = list(shapes)
+    return shapes + [flip(g, x) for g in shapes]
+
+
+def turn(g, deg, x=0.0, y=0.0):
+    """Turn a shape, or each of a list of shapes, about (x, y)."""
+    if isinstance(g, (list, tuple)):
+        return [affinity.rotate(s, deg, origin=(x, y)) for s in g]
+    return affinity.rotate(g, deg, origin=(x, y))
+
+
+def strokes(geom, w=0.5, least=0.8):
+    """Engraved strokes along whatever lines a piece of geometry holds."""
+    return [l.buffer(w / 2, cap_style=1, join_style=1) for l in lines_of(geom) if l.length > least]
+
+
+def piped(shape, inset=1.2, w=0.5, keep=None):
+    """A line of icing piped just inside the edge of a shape; keep limits it to one region."""
+    out = []
+    for g in polys_of(shape.buffer(-inset, join_style=1)):
+        if g.area > 1.0:
+            ring = LineString(g.exterior.coords)
+            out += strokes(ring if keep is None else ring.intersection(keep), w)
+    return out
+
+
+def edge(front, behind, w=0.5, inset=0.7):
+    """Where one shape lies in front of another: the outline of the front one, drawn only where it crosses the one behind."""
+    return [s for g in polys_of(front) for s in strokes(LineString(g.exterior.coords).intersection(behind.buffer(-inset)), w)]
+
+
+def stack(shapes, w=0.5, inset=0.7):
+    """Outlines for shapes that lie on top of each other, the first on top: each is drawn only where nothing covers it."""
+    out, over, whole = [], None, U(*shapes).buffer(-inset)
+    for g in shapes:
+        for part in polys_of(g):
+            seen = LineString(part.exterior.coords).intersection(whole)
+            out += strokes(seen if over is None else seen.difference(over.buffer(0.05)), w)
+        over = g if over is None else U(over, g)
+    return out
+
+
+def beads(pts, pitch=2.0, r=0.5, ends=True):
+    """Icing pearls along a line."""
+    line = LineString(pts)
+    n = max(1, round(line.length / pitch))
+    return [C(*line.interpolate(i / n, normalized=True).coords[0], r) for i in (range(n + 1) if ends else range(1, n))]
+
+
+def scallops(p0, p1, n, depth, w=0.5):
+    """A row of n little swags from p0 to p1, hanging to the right of that direction."""
+    (x0, y0), (x1, y1) = p0, p1
+    dx, dy = (x1 - x0) / n, (y1 - y0) / n
+    d = math.hypot(dx, dy)
+    pts = []
+    for i in range(n):
+        a, b = (x0 + dx * i, y0 + dy * i), (x0 + dx * (i + 1), y0 + dy * (i + 1))
+        pts += quad(a, ((a[0] + b[0]) / 2 + dy / d * depth * 2, (a[1] + b[1]) / 2 - dx / d * depth * 2), b, 6)[(1 if i else 0):]
+    return ln(pts, w)
+
+
+def zig(p0, p1, n, amp, w=0.5):
+    """A zigzag of n teeth from p0 to p1, pointing to the left of that direction."""
+    (x0, y0), (x1, y1) = p0, p1
+    d = math.hypot(x1 - x0, y1 - y0)
+    return ln([(x0 + (x1 - x0) * i / (2 * n) - (y1 - y0) / d * amp * (i % 2), y0 + (y1 - y0) * i / (2 * n) + (x1 - x0) / d * amp * (i % 2)) for i in range(2 * n + 1)], w)
+
+
+def smile(x, y, rx=2.5, ry=2.0, w=0.5):
+    return ln(arc(x, y, rx, ry, math.radians(212), math.radians(328), 10), w)
+
+
+def snowcap(x0, x1, y, h=2.0, n=0):
+    """Snow lying on a ledge from x0 to x1 at height y: a row of soft lumps to add to an outline."""
+    n = n or max(2, round((x1 - x0) / 4.4))
+    st, tall = (x1 - x0) / n, (1.0, 1.3, 0.85, 1.2, 0.95, 1.25)
+    return U(*[E(x0 + st * (i + 0.5), y, st * 0.66, h * tall[i % 6]) for i in range(n)])
+
+
+def icicles(x0, x1, y, lens, tip=1.1):
+    """Icicles hanging below a line from x0 to x1, one for each length given."""
+    st = (x1 - x0) / len(lens)
+    return U(*[U(box(x0 + st * i, y - 0.1, x0 + st * (i + 1), y + 0.6), C(x0 + st * (i + 0.5), y - d + tip, tip)).convex_hull for i, d in enumerate(lens)])
+
+
+def holly_leaf(x, y, length, width, rot=0.0, n=4):
+    """A holly leaf from its stalk at (x, y), pointing along rot: each edge is n hollows that meet in points."""
+    top = []
+    for i in range(n):
+        a = (length * i / n, width * math.sin(math.pi * i / n) ** 0.6 if i else 0.0)
+        b = (length * (i + 1) / n, width * math.sin(math.pi * (i + 1) / n) ** 0.6 if i + 1 < n else 0.0)
+        top += quad(a, ((a[0] + b[0]) / 2, min(a[1], b[1]) * 0.45), b, 5)[(1 if i else 0):]
+    leaf_ = Polygon(top + [(px, -py) for px, py in top[-2:0:-1]]).buffer(0)
+    return affinity.translate(affinity.rotate(leaf_, rot, origin=(0, 0)), x, y)
+
+
+def sprig(x, y, s=1.0, rot=0.0, w=0.45):
+    """A sprig of holly to engrave, about 9 s across: two leaves in outline with their ribs, and three berries where they meet."""
+    out = []
+    for a in (rot + 22, rot + 158):
+        tip = (x + 4.6 * s * math.cos(math.radians(a)), y + 4.6 * s * math.sin(math.radians(a)))
+        out += [loop(holly_leaf(x, y, 4.8 * s, 1.5 * s, a, 3), w), ln([(x + (tip[0] - x) * 0.3, y + (tip[1] - y) * 0.3), (x + (tip[0] - x) * 0.8, y + (tip[1] - y) * 0.8)], w * 0.9)]
+    c, sn = math.cos(math.radians(rot)), math.sin(math.radians(rot))
+    return out + [C(x + (dx * c - dy * sn) * s, y + (dx * sn + dy * c) * s, 0.72 * s) for dx, dy in ((-0.78, -0.35), (0.78, -0.35), (0.0, 0.75))]
 
 
 def courses(x0, x1, z0, z1, course=3.0, length=4.4):
@@ -530,6 +650,7 @@ def piece(name, kind, body, ink=(), lines=(), holes=(), whole=(), qty=1):
     p = Part(name, cut)
     p.engrave, p.lines, p.whole = [g for g in ink if g is not None and not g.is_empty], list(lines), list(whole)
     p.finish()
+    p.engrave = [g for g in p.engrave if g.area >= 0.25]              # and so is any speck of engraving: the smallest dot drawn on purpose is twice that
     p.kind, p.qty, p.label = kind, qty, name
     return p
 
@@ -600,86 +721,89 @@ def deco(f):
     return f
 
 
-def pine(name, w, h, tiers, topper=False, qty=1):
-    trunk = 5.0
-    th = (h - trunk) / (tiers * 0.62 + 0.38)                           # the tiers overlap
-    shapes, ink = [R(-2.1, 0, 2.1, trunk + 2)], []
-    for i in range(tiers):
-        z0, hw = trunk + i * th * 0.62, w / 2 * (1 - 0.6 * i / tiers)
-        shapes.append(P((-hw, z0), (hw, z0), (0, z0 + th)))
-        zg = z0 + th * 0.27
-        ink.append(ln(quad((-hw, zg + 1.6), (0, zg - 2.4), (hw, zg + 1.6)), 0.7))             # a garland
-        ink += [C(f * hw * 0.42, zg - 2.6, 0.9) for f in (-1, 1)] + [C(0, zg + 1.6, 0.8)]      # and baubles
-    body = soft(U(*shapes), 0.7)
-    if topper:                                                         # the star sits down over the tip, so the tree holds it by more than a point
-        body = U(body, star(0, h - 2.4, 4.8, 2.2))
-        ink.append(C(0, h - 2.4, 0.9))
-    return yard(name, U(body, mound(max(15.0, w * 0.72), 2.6)), ink, qty=qty)
+def bough(hw, z0, z1, n=3, sag=1.1, lift=1.2):
+    """One tier of a fir tree: from its tip at (0, z1) down to a hem of n snowy lobes that reaches hw to each side at z0."""
+    right = quad((0, z1), (hw * 0.44, z0 + (z1 - z0) * 0.36), (hw, z0 + lift), 8)
+    hem = []
+    for i in range(n):
+        a, b = hw - 2 * hw * i / n, hw - 2 * hw * (i + 1) / n
+        hem += quad((a, z0 + (lift if i == 0 else 0)), ((a + b) / 2, z0 - 2 * sag), (b, z0 + (lift if i == n - 1 else 0)), 6)[1:]
+    return Polygon(right + hem + [(-x, z) for x, z in right[-2:0:-1]])
+
+
+def fir(tiers, lobes):
+    """A fir tree from the ground up. tiers: (half the width, the height of the hem, the height of the tip) for each; lobes: how many
+    lobes each hem has. Returns (the tiers as shapes, the line of snow piped along each hem)."""
+    boughs = [bough(hw, z0, z1, n) for (hw, z0, z1), n in zip(tiers, lobes)]
+    return boughs, [s for b, (hw, z0, z1) in zip(boughs, tiers) for s in piped(b, 1.2, 0.5, box(-hw + 1.4, z0 - 3, hw - 1.4, z0 + 1.1))]
 
 
 @deco
-def tall_pine():
-    return pine("tall pine", 24, 56, 4, topper=True)
+def tall_tree():
+    tiers = ((12.5, 6.0, 24.0), (10.4, 17.0, 34.0), (8.4, 27.5, 43.0), (6.4, 37.5, 51.5))
+    boughs, ink = fir(tiers, (5, 4, 3, 3))
+    trunk, m, topper = R(-2.2, 0, 2.2, 9), mound(18, 2.6), star(0, 53.3, 5.0, 2.2)
+    ink += [loop(star(0, 53.3, 2.8, 1.25), 0.5)] + edge(m, trunk)
+    for i, (hw, z0, z1) in enumerate(tiers):                           # a string of beads slung one way and then the other, a bauble under its high end
+        d, th = (1 if i % 2 else -1), z1 - z0
+        a, b = (-d * hw * 0.40, z0 + th * 0.36), (d * hw * 0.64, z0 + th * 0.17)
+        ink += beads(quad(a, ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 1.3), b, 14), 1.75, 0.48) + [C(-d * hw * 0.50, z0 + th * 0.15, 1.2)]
+        if hw > 7:
+            ink.append(loop(C(d * hw * 0.30, z0 + th * 0.42, 0.95), 0.45))
+    return yard("tall Christmas tree", U(soft(U(trunk, C(0, 49.6, 1.8), *boughs), 0.6), topper, m), ink)
 
 
 @deco
-def mid_pine():
-    return pine("pine", 20, 44, 3, qty=2)
+def christmas_tree():
+    tiers = ((10.5, 5.0, 19.5), (8.2, 14.2, 28.4), (5.9, 23.4, 37.0))
+    boughs, ink = fir(tiers, (4, 4, 2))
+    trunk, m = R(-2.1, 0, 2.1, 8), mound(16, 2.6)
+    ink += [loop(C(0, 38.0, 1.2), 0.5)] + edge(m, trunk)
+    for (hw, z0, z1), xs in zip(tiers, ((-0.5, 0, 0.5), (-0.5, 0, 0.5), (0,))):      # a bauble over each dip in the hem
+        ink += [C(hw * x, z0 + 2.7, 0.8) for x in xs]
+    return yard("Christmas tree", U(soft(U(trunk, C(0, 35.0, 1.7), *boughs), 0.6), C(0, 38.0, 2.4), m), ink, qty=2)
 
 
 @deco
-def little_pine():
-    return pine("little pine", 16, 32, 3, qty=2)
-
-
-@deco
-def lollipop():
-    b, bi = bow(0, 14.0, 4.4)
-    turns, n = 2.6, 90
-    swirl = [((0.8 + 7.4 * i / n) * math.cos(i / n * turns * math.tau), 27.5 + (0.8 + 7.4 * i / n) * math.sin(i / n * turns * math.tau)) for i in range(n + 1)]
-    return yard("swirl lollipop", U(C(0, 27.5, 9.6), R(-1.9, 0, 1.9, 20), b, mound(15, 2.6)), [ln(swirl, 1.4)] + bi)
-
-
-@deco
-def star_pick():
-    return yard("star pick", U(star(0, 28.5, 10.8, 4.7), R(-1.9, 0, 1.9, 25), mound(15, 2.6)), [loop(star(0, 28.5, 6.6, 2.9), 0.6), C(0, 28.5, 1.1)])
-
-
-@deco
-def heart_pick():
-    icing = heart(0, 27.6, 7.0)
-    dots = [C(*icing.exterior.interpolate(i / 14, normalized=True).coords[0], 0.6) for i in range(14)]
-    return yard("heart pick", U(heart(0, 28, 10.2), R(-1.9, 0, 1.9, 21), mound(15, 2.6)), dots + [heart(0, 27.8, 3.2)])
+def little_fir():
+    tiers = ((8.6, 4.0, 15.6), (6.7, 11.6, 22.8), (4.8, 19.2, 30.0))
+    boughs, ink = fir(tiers, (3, 3, 2))
+    trunk, m = R(-2.1, 0, 2.1, 7), mound(15, 2.5)
+    ink += edge(m, trunk) + [C(x, z, 0.5) for x, z in ((-2.4, 8.6), (3.0, 7.6), (1.6, 15.8), (-1.4, 22.9))]
+    return yard("little fir", U(soft(U(trunk, C(0, 28.2, 1.6), *boughs), 0.6), m), ink, qty=2)
 
 
 @deco
 def snowman():
-    arms = U(ln([(5, 20.5), (11.8, 25)], 2.7), ln([(-5, 20.5), (-11.8, 25)], 2.7), C(12.2, 25.4, 2.1), C(-12.2, 25.4, 2.1))
-    hat = U(R(-5.8, 33.2, 5.8, 35.0, 0.6), R(-3.8, 34, 3.8, 40, 0.7))
-    body = U(C(0, 9.2, 8.6), C(0, 20.6, 6.4), C(0, 30, 4.9), arms, hat, mound(21, 3.0))
-    ink = [R(-3.8, 35.4, 3.8, 40).difference(R(-3.8, 36.2, 3.8, 37.3)), C(-1.7, 31.0, 0.6), C(1.7, 31.0, 0.6), P((0, 30.2), (3.6, 29.5), (0, 28.9)),
-           ln(arc(0, 29.6, 2.5, 1.9, math.radians(215), math.radians(325), 8), 0.5), R(-5.2, 24.8, 5.2, 26.6, 0.6), P((2.2, 25), (5.0, 25), (5.8, 19.2), (3.0, 19.2)),
-           C(0, 21.6, 0.85), C(0, 18.2, 0.85), C(0, 11.6, 0.95), C(0, 7.6, 0.95), C(12.2, 25.4, 1.5), C(-12.2, 25.4, 1.5)]
-    return yard("snowman", body, ink)
+    low, mid, head, m = C(0, 9.4, 8.8), C(0, 21.2, 6.6), C(0, 30.8, 5.2), mound(22, 3.0)
+    brim, crown = turn(R(-6.3, 34.5, 6.3, 36.6, 1.0), -8, 0, 35), turn(R(-4.1, 35.8, 4.1, 42.6, 0.8), -8, 0, 35)
+    arm_r, arm_l = U(ln([(5.0, 22.4), (11.4, 27.8)], 2.8), C(12.0, 28.6, 2.5)), U(ln([(-5.0, 21.4), (-11.6, 23.6)], 2.8), C(-12.4, 23.9, 2.5))
+    tail = P((2.4, 26.0), (5.6, 25.6), (8.0, 18.6), (4.6, 18.0))
+    scarf = U(R(-5.3, 25.0, 5.3, 27.3, 1.0), tail).difference(U(*[R(x - 0.3, 24, x + 0.3, 28) for x in (-2.7, 0)], *[turn(R(2, z, 9, z + 0.6), -16, 5, z) for z in (21.4, 23.6)]))
+    ink = [crown.difference(turn(R(-5, 37.4, 5, 38.7), -8, 0, 35)), scarf, C(-1.9, 31.7, 0.65), C(1.9, 31.7, 0.65), P((0.1, 30.7), (4.7, 29.7), (0.1, 29.0)),
+           smile(0, 29.6, 2.7, 2.0), C(-0.6, 20.8, 0.9), C(0, 13.2, 0.95), C(0, 8.8, 0.95), C(12.0, 28.6, 1.9), C(-12.4, 23.9, 1.9)]
+    ink += edge(brim, U(head, crown)) + edge(mid, low) + edge(m, low) + [ln([(x, 18.3 - 0.05 * x), (x + 0.3, 16.6 - 0.05 * x)], 0.45) for x in (5.0, 6.2, 7.4)]
+    return yard("snowman", U(low, mid, head, brim, crown, arm_r, arm_l, m), ink)
 
 
 def biscuit(girl):
-    limbs = [ln([(3.2, 17), (10.4, 15.4)], 4.8), ln([(-3.2, 17), (-10.4, 15.4)], 4.8)]
-    ink = [C(-1.9, 25.4, 0.7), C(1.9, 25.4, 0.7), ln(arc(0, 24.6, 2.6, 2.0, math.radians(205), math.radians(335), 10), 0.6),
-           ln(wig((8.3, 18.0), (8.3, 13.2), 0.55, 2), 0.6), ln(wig((-8.3, 18.0), (-8.3, 13.2), 0.55, 2), 0.6)]
+    head, m = C(0, 26.2, 5.7), mound(20, 2.4)
+    arms = [ln([(f * 3.0, 18.4), (f * 10.4, 17.2)], 5.2) for f in (-1, 1)]
+    ink = [C(-2.0, 27.2, 0.72), C(2.0, 27.2, 0.72), smile(0, 26.4, 2.9, 2.4, 0.6)]
+    ink += both([ln(wig((8.2, 15.4), (8.2, 19.4), 0.5, 2), 0.5)])
     if girl:
-        dress = P((-3.4, 20), (3.4, 20), (8.4, 6.5), (-8.4, 6.5))
-        b, bi = bow(0, 0, 3.7)
-        tilt = lambda g: affinity.translate(affinity.rotate(g, -32, origin=(0, 0)), 3.3, 29.0)
-        limbs += [dress, ln([(2.8, 7), (3.6, 1.6)], 4.6), ln([(-2.8, 7), (-3.6, 1.6)], 4.6)]
-        ink += [ln(wig((-7.2, 8.6), (7.2, 8.6), 0.7, 4), 0.6), heart(0, 15.4, 1.9), C(0, 11.4, 0.8), ln([(-2.6, 19.4), (0, 17.8), (2.6, 19.4)], 0.6)]
-        ink += [tilt(g) for g in bi]
+        dress = U(P((-3.6, 20.6), (3.6, 20.6), (8.6, 8.4), (-8.6, 8.4)), *[C(x, 8.0, 2.05) for x in (-7.0, -3.5, 0, 3.5, 7.0)])
+        legs = [ln([(f * 3.0, 8), (f * 3.5, 2.4)], 5.2) for f in (-1, 1)]
+        b, bi = bow(3.6, 31.0, 3.7, -28)
+        shape = U(soft(U(head, dress, *arms, *legs), 0.8), b)
+        ink += bi + piped(dress, 1.25, 0.5, box(-12, 5, 12, 10.6)) + [C(x, 11.6, 0.6) for x in (-5.2, -1.75, 1.75, 5.2)]
+        ink += [scallops((-3.0, 19.9), (3.0, 19.9), 3, 0.8), C(0, 16.6, 0.95), C(0, 13.6, 0.95)] + edge(m, U(*legs))
     else:
-        limbs += [R(-4.6, 8, 4.6, 20, 2.0), ln([(2.5, 9), (5.3, 1.8)], 5.4), ln([(-2.5, 9), (-5.3, 1.8)], 5.4)]
-        ink += [C(0, 16.2, 0.95), C(0, 12.6, 0.95), P((0.2, 19.6), (-2.6, 20.9), (-2.6, 18.3)), P((-0.2, 19.6), (2.6, 20.9), (2.6, 18.3)), C(0, 19.6, 0.55),
-                ln(wig((2.6, 4.6), (7.4, 4.6), 0.5, 2), 0.6), ln(wig((-7.4, 4.6), (-2.6, 4.6), 0.5, 2), 0.6)]
-    body = U(soft(U(C(0, 24.4, 5.3), *limbs), 0.6), tilt(b) if girl else None, mound(20, 2.4))
-    return yard("gingerbread girl" if girl else "gingerbread man", body, ink)
+        legs = [ln([(f * 2.7, 9.6), (f * 5.5, 2.5)], 5.8) for f in (-1, 1)]
+        shape = soft(U(head, R(-4.9, 8.4, 4.9, 20.8, 2.2), *arms, *legs), 0.8)
+        ink += [P((0.2, 19.9), (3.3, 21.5), (3.3, 18.3)), P((-0.2, 19.9), (-3.3, 21.5), (-3.3, 18.3)), C(0, 19.9, 0.6), C(0, 16.0, 1.05), C(0, 12.4, 1.05)]
+        ink += both([ln(wig((2.9, 4.6), (6.5, 6.0), 0.5, 2), 0.5)]) + edge(m, U(*legs))
+    return yard("gingerbread girl" if girl else "gingerbread man", U(shape, m), ink)
 
 
 @deco
@@ -696,9 +820,11 @@ def gingerbread_girl():
 def candy_canes():
     out = []
     for s, name in ((1, "candy cane"), (-1, "candy cane (mirrored)")):
-        shape, stripes = tube([(0, 0), (0, 24)] + arc(5.6, 24, 5.6, 5.6, math.pi, -0.2, 16)[1:], 5.2)
-        stripes = [g for g in stripes if g.centroid.y > 3.4]
-        body, ink = U(shape, mound(16, 2.6, 1.2)), stripes
+        shape, stripes = tube([(0, 0), (0, 25)] + arc(6.0, 25, 6.0, 6.0, math.pi, -0.55, 18)[1:], 5.6, 4.6, 2.0, 2.4, 0.6)
+        b, bi = bow(0, 14.0, 4.8)
+        m = mound(16, 2.6, 1.2)
+        ink = [f for g in stripes if g.centroid.y > 3.8 for f in polys_of(g.difference(b.buffer(0.7))) if f.area > 0.5] + bi + edge(m, shape)
+        body = U(shape, b, m)
         if s < 0:
             body, ink = flip(body), [flip(g) for g in ink]
         out.append(yard(name, body, ink))
@@ -707,542 +833,781 @@ def candy_canes():
 
 @deco
 def lamp_post():
-    lantern = P((-3.4, 28.5), (3.4, 28.5), (5.6, 39), (-5.6, 39))
-    shape = U(R(-1.9, 0, 1.9, 29), R(-3.4, 0, 3.4, 5.6, 0.8), R(-3.2, 26.4, 3.2, 28.8, 0.6), lantern, P((-7, 39), (7, 39), (2.4, 44), (-2.4, 44)), C(0, 45.2, 1.9))
-    _, stripes = tube([(0, 6.6), (0, 26)], 3.8, 3.2, 1.4, 1.6)
-    ink = stripes + [P((-6.3, 39.6), (6.3, 39.6), (2.1, 43.6), (-2.1, 43.6)), loop(lantern.buffer(-1.0), 0.5), blob((0, 36.4), (1.5, 33.6), (0, 31.2), (-1.5, 33.6)),
-                     ln([(-2.6, 4.6), (2.6, 4.6)], 0.5)]
-    return yard("lamp post", U(soft(shape, 0.4), mound(15, 2.4)), ink)
+    post, foot = R(-1.8, 0, 1.8, 31), U(R(-3.7, 0, 3.7, 5.0, 0.9), R(-2.8, 4.6, 2.8, 7.4, 0.7))
+    glass = P((-3.3, 31.6), (3.3, 31.6), (5.3, 40.4), (-5.3, 40.4))
+    cap = P((-5.6, 40.2), (5.6, 40.2), (2.4, 44.6), (-2.4, 44.6))
+    drift = U(C(-3.7, 42.6, 2.1), C(0, 44.8, 2.6), C(3.7, 42.6, 2.1))
+    ring = C(0, 20.2, 5.5)
+    b, bi = bow(0, 14.5, 4.0)
+    m = mound(15, 2.4)
+    _, stripes = tube([(0, 7.8), (0, 26.6)], 3.6, 3.4, 1.4, 1.6)
+    ink = [f for g in stripes for f in polys_of(g.difference(U(ring, b).buffer(0.6))) if f.area > 0.4]
+    ink += [cap.difference(drift.buffer(0.45)), loop(glass.buffer(-1.0), 0.5), blob((0, 38.6), (1.5, 35.8), (0, 33.4), (-1.5, 35.8)), ln([(-2.9, 4.8), (2.9, 4.8)], 0.5)]
+    ink += bi + [C(0, 20.2, 2.0)] + edge(m, foot) + edge(b, ring, 0.45)
+    for i in range(9):                                                 # the wreath: a dark middle, and leaves that all lie the same way round it
+        a = math.radians(40 * i + 100)
+        at = lambda r, back: (r * math.cos(a - math.radians(back)), 20.2 + r * math.sin(a - math.radians(back)))
+        g = ln([at(3.05, 25), at(3.9, 0), at(4.75, 21)], 0.5)
+        if not g.intersects(b.buffer(0.5)):
+            ink.append(g)
+    shape = U(post, foot, R(-5.6, 26.6, 5.6, 28.9, 1.1), R(-3.6, 30.4, 3.6, 32.0, 0.5), glass, cap)
+    return yard("lamp post", U(soft(shape, 0.4), drift, ring, b, m), ink)
 
 
 @deco
 def mailbox():
-    shape = U(R(-1.9, 0, 1.9, 14), R(-7.5, 13, 7.5, 20), Polygon(arc(0, 20, 7.5, 5.2, 0, math.pi)), R(2.6, 17, 5.2, 30.6), R(2.6, 26.2, 10.6, 30.6))
-    ink = [R(3.1, 26.7, 10.1, 30.1), R(3.2, 18, 4.6, 26.8), loop(R(-5.8, 14.6, 0.8, 19.2), 0.5), ln([(-5.8, 19.2), (-2.5, 16.6), (0.8, 19.2)], 0.45), ln([(-1.3, 2.6), (1.3, 2.6)], 0.5)]
-    return yard("mailbox", U(soft(shape, 0.5), mound(16, 2.5)), ink)
+    post, m = R(-1.9, 0, 1.9, 14), mound(17, 2.5)
+    loaf = U(R(-9, 13, 9, 19.6), Polygon(arc(0, 19.6, 9, 5.6, 0, math.pi, 20)))
+    flag = U(R(6.4, 17.6, 8.6, 31.6), R(6.4, 27.4, 13.2, 31.6, 0.4), C(7.5, 17.6, 1.6))
+    drift = U(C(-4.8, 23.6, 2.4), C(-0.6, 25.4, 2.8), C(3.4, 24.4, 2.2))
+    letter = turn(R(-9.6, 1.4, -3.6, 5.8, 0.3), 12, -6.6, 3.6)
+    ink = [flag, text("SANTA", 2.2, -1.5, 16.6)] + piped(loaf, 1.0, 0.45, box(-20, 0, 20, 22.2)) + edge(drift, loaf) + edge(m, U(post, letter))
+    ink += turn([ln([(-9.2, 5.4), (-6.6, 3.5), (-4.0, 5.4)], 0.45), C(-6.6, 2.7, 0.55)], 12, -6.6, 3.6) + [ln([(-1.3, 11.6), (1.3, 11.6)], 0.5)]
+    return yard("letters to Santa", U(soft(U(post, loaf), 0.5), flag, drift, letter, m), ink)
 
 
 @deco
 def north_pole():
-    pole, stripes = tube([(0, 0), (0, 37.5)], 4.4)
-    board = R(-11.2, 21.5, 11.2, 33.4, 1.2)
-    snow = U(*[C(x, z, r) for x, z, r in ((-8.2, 33.2, 2.2), (-3.6, 33.8, 2.7), (1.6, 33.5, 2.5), (6.4, 33.6, 2.6), (9.2, 33.0, 1.7))])
-    ink = [g for g in stripes if not g.intersects(board.buffer(0.8)) and 3.4 < g.centroid.y < 36.6]
-    ink += [text("NORTH", 3.2, 0, 29.4), text("POLE", 3.2, 0, 24.6), loop(board.buffer(-1.0), 0.45)]
-    return yard("North Pole sign", U(pole, C(0, 40, 3.5), board, snow, mound(15, 2.6)), ink)
+    pole, stripes = tube([(0, 0), (0, 38)], 4.6, 4.2, 1.9, 2.2, 0.55)
+    board, ball, m = R(-11.3, 21.6, 11.3, 33.8, 1.4), C(0, 41.4, 3.9), mound(16, 2.6)
+    drift = U(snowcap(-10.5, -2.6, 33.7, 1.9, 2), snowcap(2.6, 10.5, 33.7, 1.9, 2))
+    ice = U(icicles(-9.8, -3.4, 22.0, (3.0, 4.6, 2.6)), icicles(3.4, 9.8, 22.0, (2.5, 4.3, 3.3)))
+    ink = [g for g in stripes if not g.intersects(board.buffer(0.8)) and 3.8 < g.centroid.y < 37.0]
+    ink += [text("NORTH", 3.1, 0, 29.6), text("POLE", 3.1, 0, 24.9), loop(board.buffer(-1.0), 0.45), ln(arc(0, 41.4, 2.4, 2.4, math.radians(100), math.radians(170), 6), 0.5)] + edge(m, pole)
+    return yard("North Pole sign", U(pole, ball, board, drift, ice, m), ink)
 
 
 @deco
 def gifts():
-    top, tb = bow(0.4, 23.6, 3.6)
-    body = U(R(-8.6, 0, 8.6, 10), R(-5.2, 10, 7, 17.4), R(-3.6, 17.4, 4.4, 23), top)
-    ink = [R(-1.1, 0.4, 1.1, 9.8), R(-8.4, 4.2, 8.4, 5.8), R(0.1, 10.3, 1.7, 17.2), R(-0.4, 17.6, 1.2, 22.8)] + tb
-    ink += [C(x, z, 0.6) for x, z in ((-3.4, 12.2), (-2.2, 15.2), (3.8, 12.2), (5.2, 15.2), (-3.9, 14.0), (3.4, 15.6))]
-    ink += [ln([(-8.2, 10), (8.2, 10)], 0.45), ln([(-4.8, 17.4), (6.6, 17.4)], 0.45)]
-    return yard("gift stack", body, ink)
+    a, b, c = R(-9.2, 0, 9.2, 10.4), R(-6.4, 10.4, 7.6, 18.2), R(-4.2, 18.2, 4.8, 24.0)
+    lids = U(R(-9.9, 8.0, 9.9, 10.8, 0.6), R(-7.1, 16.0, 8.3, 18.6, 0.6), R(-4.9, 22.0, 5.5, 24.4, 0.6))
+    top, tb = bow(0.3, 25.6, 4.1)
+    hatch = U(*[LineString([(x, 10.4), (x + 6, 16.4)]) for x in (-11.5, -9.5, -7.5, -5.5, -3.5, 2.0, 4.0, 6.0)]).intersection(R(-5.8, 10.9, 7.0, 15.5).difference(R(-1.4, 10, 2.6, 17)))
+    ink = [R(-1.3, 0.5, 1.3, 10.3), R(-0.6, 10.9, 1.8, 18.1), R(-0.5, 18.7, 1.1, 23.9)] + tb + strokes(hatch, 0.45)
+    ink += [ln([(-9.4, 8.0), (-1.9, 8.0)], 0.45), ln([(1.9, 8.0), (9.4, 8.0)], 0.45), ln([(-6.6, 16.0), (-1.2, 16.0)], 0.45), ln([(2.4, 16.0), (7.8, 16.0)], 0.45),
+            ln([(-4.4, 22.0), (-1.1, 22.0)], 0.45), ln([(1.7, 22.0), (5.0, 22.0)], 0.45)]
+    ink += [star(x, z, 1.35, 0.6) for x, z in ((-6.6, 5.6), (-3.9, 2.6), (3.9, 5.6), (6.6, 2.6))] + [C(x, z, 0.55) for x, z in ((-2.9, 19.6), (-2.2, 21.0), (2.6, 19.4), (3.6, 20.9))]
+    return yard("stack of presents", U(a, b, c, lids, top), ink)
 
 
 @deco
 def reindeer():
-    antler = U(ln([(9.4, 28), (8.2, 35.4)], 2.6), ln([(8.6, 31.2), (10.3, 34.9)], 2.4), ln([(8.4, 33.4), (5.0, 36.2)], 2.4))
-    shape = U(E(0, 15.4, 8.8, 5.2), ln([(6, 17), (9.6, 24.6)], 5.0), E(11.6, 26.2, 4.4, 3.1, -14), E(7.9, 28.4, 1.2, 2.3, 32), antler,
-              ln([(5.2, 12), (6.0, 1.5)], 3.6), ln([(-5.6, 12), (-6.4, 1.5)], 3.6), C(-8.8, 18.4, 1.8))
-    ink = [C(12.4, 27.0, 0.55), C(15.3, 25.4, 1.05), ln([(6.4, 21.8), (10.2, 20.4)], 1.3), C(8.6, 19.9, 1.0),
-           blob((-4.6, 19.6), (3.4, 19.6), (4.2, 15.6), (2.6, 13.6), (-3.8, 13.6), (-5.4, 15.6)).difference(C(-0.6, 16.6, 1.5)), C(-0.6, 16.6, 0.7)]
-    return yard("reindeer", U(soft(shape, 0.5), mound(25, 3.2, 0.8)), ink)
+    torso = blob((7.6, 17.0), (6.4, 11.6), (-6.6, 11.2), (-9.4, 14.6), (-8.0, 19.4), (-1.0, 20.2), (4.6, 20.6))
+    fore, hind = P((2.0, 13.5), (7.2, 13.5), (7.0, 0), (2.6, 0)), P((-8.8, 13.6), (-3.6, 13.6), (-4.2, 0), (-8.4, 0))
+    neck, head = ln([(5.2, 18.0), (8.6, 25.4)], 5.6), U(E(11.4, 27.6, 4.8, 3.3, -10), C(9.4, 27.8, 3.5))
+    ear = E(5.6, 29.8, 1.5, 2.9, 62)
+    antler = U(ln(curve((8.4, 29.6), (6.7, 33.6), (6.5, 37.6), (8.4, 41.0)), 2.4), ln([(7.0, 32.8), (9.9, 34.2)], 2.3), ln([(6.5, 37.2), (10.5, 38.7)], 2.3), ln([(6.6, 35.2), (3.3, 37.4)], 2.3))
+    m = mound(26, 3.0, -0.6)
+    rug = U(box(-6.2, 15.0, 2.4, 25), *[C(x, 15.0, 1.45) for x in (-4.75, -1.9, 0.95)]).intersection(torso)
+    ink = [rug.difference(star(-1.9, 17.9, 2.1, 0.95)), C(11.7, 28.7, 0.65), C(14.7, 27.0, 1.25), ln(arc(12.4, 26.4, 2.0, 1.3, math.radians(235), math.radians(320), 6), 0.45),
+           ln([(3.9, 22.35), (9.4, 19.85)], 1.5), C(8.7, 18.3, 1.15), R(2.5, 3.2, 7.1, 4.8), R(-8.5, 3.2, -4.1, 4.8), ln([(4.7, 5.4), (4.7, 11.2)], 0.45), ln([(-6.3, 5.4), (-6.3, 11.2)], 0.45)]
+    ink += edge(m, U(fore, hind)) + edge(ear, head, 0.45)
+    shape = U(torso, fore, hind, neck, head, ear, antler, C(-9.9, 18.8, 2.0))
+    return yard("reindeer", U(soft(shape, 0.5), m), ink)
 
 
 @deco
 def sleigh():
-    hull = blob((-13, 4.6), (10.5, 4.6), (15.2, 7.4), (16.2, 12.4), (13.6, 15.4), (10.8, 13.6), (11.4, 10.8), (8.6, 9.8), (2, 10.4), (-4.4, 12.8),
-                (-9, 18.4), (-12.4, 22.6), (-15.8, 22.2), (-16.2, 18.6), (-13.6, 17), (-15.2, 9.6))
-    runner = U(ln([(-15.5, 1.3), (11.5, 1.3)], 2.6), ln(arc(11.5, 5.0, 3.7, 3.7, -math.pi / 2, math.pi * 0.35, 10), 2.6))
-    load = U(R(-4.4, 11, 1.6, 17.4, 0.5), C(-2.6, 18.4, 1.7), C(-0.2, 18.4, 1.7), C(5.6, 12.6, 3.9))
-    body = U(hull, runner, R(-5.4, 0, 5.4, 6), R(-14.6, 0, -11.6, 7), load)
-    ink = [ln(curve((-13.2, 19.4), (-10.6, 15.6), (-5.4, 11), (2, 8.6), (9, 8), (13.6, 10.6)), 0.6), star(1.4, 6.6, 1.9, 0.85), C(-4.4, 7.4, 0.7), C(7, 6.2, 0.7),
-           R(-1.9, 11.4, -0.9, 17.2), ln([(-4.2, 14.4), (1.4, 14.4)], 0.9), ln([(4.2, 14.2), (5.6, 15.6), (7.0, 14.2)], 0.5)]
-    return yard("sleigh", body, ink)
+    hull = blob((-13.4, 6.4), (9.4, 6.4), (14.6, 8.8), (16.6, 13.6), (14.4, 17.2), (11.7, 15.4), (12.0, 12.2), (8.8, 10.8), (2.6, 11.0), (-4.2, 13.4),
+                (-9.2, 19.0), (-12.4, 23.6), (-15.9, 23.4), (-16.8, 19.8), (-14.3, 17.6), (-15.6, 10.6))
+    runner = U(ln([(-15.8, 1.4), (11.6, 1.4)], 2.8), ln(arc(11.6, 5.2, 3.8, 3.8, -math.pi / 2, math.pi * 0.42, 12), 2.8), R(-11.8, 1.5, -9.2, 7.4), R(5.2, 1.5, 7.8, 7.4))
+    sack = blob((-8.6, 13.0), (-1.6, 11.6), (0.4, 16.2), (-1.0, 20.4), (-2.3, 22.3), (-1.2, 24.4), (-2.8, 25.8), (-5.6, 25.8), (-7.4, 24.4), (-6.2, 21.8), (-9.0, 18.4))
+    parcel = R(1.0, 10.6, 7.2, 16.8)
+    gift = U(parcel, C(2.9, 17.5, 1.5), C(5.3, 17.5, 1.5))
+    ribbon = U(R(3.5, 10, 4.7, 17), R(0, 13.6, 8, 14.8))
+    ink = stack([hull, gift, sack]) + [star(-10.6, 11.8, 2.2, 1.0), ln([(-6.6, 21.9), (-2.0, 22.5)], 0.7), ln(curve((-6.4, 20.4), (-7.0, 17.4), (-6.2, 15.2)), 0.45),
+                                       parcel.difference(U(hull.buffer(0.6), sack.buffer(0.6), ribbon)), C(4.1, 17.5, 0.6)]
+    ink += beads(curve((-6.6, 8.4), (0, 7.9), (6.6, 7.9), (11.8, 9.4)), 2.3, 0.5)
+    return yard("sleigh", U(hull, runner, sack, gift), ink)
 
 
 @deco
 def fence():
-    pickets = [U(R(x - 2, 0, x + 2, 12.5), P((x - 2, 12.4), (x + 2, 12.4), (x, 15.6))) for x in (-12, -6, 0, 6, 12)]
-    snow = [C(x, 2.0, 1.7) for x in (-9, -3, 3, 9)]
-    body = U(R(-14.6, 0, 14.6, 2.4), R(-14.6, 6.6, 14.6, 9.4), *pickets, *snow)
-    ink = [C(x, 8.0, 0.75) for x in (-12, -6, 6, 12)] + [heart(0, 8.3, 1.5)] + [ln([(x - 1.1, 12.6), (x, 13.9), (x + 1.1, 12.6)], 0.45) for x in (-12, -6, 0, 6, 12)]
-    return yard("picket fence", body, ink, tabs=(-8.0, 8.0), qty=4)
+    xs = (-12, -6, 0, 6, 12)
+    pickets = [U(R(x - 2.1, 0, x + 2.1, 13.4), C(x, 13.4, 2.1)) for x in xs]
+    garland = C(0, 11.2, 4.4)                                          # a wreath on the middle picket, wide enough to reach the pickets either side
+    b, bi = bow(0, 8.0, 2.7)
+    body = U(R(-14.6, 0, 14.6, 2.6), R(-14.6, 6.8, 14.6, 9.4), *pickets, garland, *[C(x, 2.2, 1.6) for x in (-9, 9)])
+    ink = [ln(arc(x, 13.3, 1.45, 0.8, math.pi, math.tau, 6), 0.45) for x in xs if x] + [C(x, 8.1, 0.6) for x in xs if x] + [loop(C(0, 11.2, 1.7), 0.5), loop(b, 0.45)] + bi[:1]
+    for i in range(6):                                                 # berries round the wreath
+        a = math.radians(30 + 60 * i)
+        ink.append(C(3.0 * math.cos(a), 11.2 + 3.0 * math.sin(a), 0.6))
+    return yard("picket fence", body, [g for g in ink if g.centroid.y > 9.6 or not g.intersects(b.buffer(0.3)) or g.area > 1.5], tabs=(-8.0, 8.0), qty=4)
 
 
 @deco
 def candy_arch():
-    shape, stripes = tube([(-14, 0), (-14, 24)] + arc(0, 24, 14, 14, math.pi, 0, 30)[1:] + [(14, 0)], 5.0)
-    b, bi = bow(0, 39.8, 6.6)
-    b = b.difference(C(0, 24, 11.5))                                   # the ribbon ends stop at the inside of the arch
-    body = U(shape, b, mound(12, 2.6, -14), mound(12, 2.6, 14))
-    ink = [f for g in stripes if g.centroid.y > 3.4 for f in polys_of(g.difference(b.buffer(0.9))) if f.area > 1.5] + bi
-    return yard("candy-cane arch", body, ink, tabs=(-14.0, 14.0))
+    shape, stripes = tube([(-14, 0), (-14, 24)] + arc(0, 24, 14, 14, math.pi, 0, 30)[1:] + [(14, 0)], 5.4, 4.6, 2.0, 2.4, 0.6)
+    b, bi = bow(0, 39.4, 6.4)
+    b = b.difference(C(0, 24, 11.2))                                   # the ribbon ends stop at the inside of the arch
+    chime = U(R(-1.5, 30.4, 1.5, 36), blob((-1.7, 31.4), (1.7, 31.4), (2.9, 28.8), (3.9, 26.4), (4.4, 25.2), (3.6, 24.6), (-3.6, 24.6), (-4.4, 25.2), (-3.9, 26.4), (-2.9, 28.8)), C(0, 24.2, 1.4))
+    ink = [f for g in stripes if g.centroid.y > 3.8 for f in polys_of(g.difference(b.buffer(0.9))) if f.area > 1.2] + bi
+    ink += [ln([(-3.6, 25.9), (3.6, 25.9)], 0.5), ln(curve((-1.6, 30.2), (-2.2, 28.4), (-3.0, 27.0)), 0.45), C(0, 24.0, 0.9)]
+    m = U(mound(12, 2.6, -14), mound(12, 2.6, 14))
+    return yard("candy-cane arch", U(shape, b, chime, m), ink + edge(m, shape), tabs=(-14.0, 14.0))
 
 
 @deco
 def porch():
-    posts = [tube([(x, 0), (x, 33)], 4.4, 3.4, 1.5, 1.6) for x in (-14, 14)]
-    roof_ = P((-20, 31.5), (20, 31.5), (0, 45.5))
-    braces = U(P((-11.9, 31.6), (-7.2, 31.6), (-11.9, 26.6)), P((11.9, 31.6), (7.2, 31.6), (11.9, 26.6)))
-    body = U(soft(U(posts[0][0], posts[1][0], roof_, braces), 0.5), mound(12, 2.6, -14), mound(12, 2.6, 14))
-    ink = [g for _, st in posts for g in st if 3.4 < g.centroid.y < 30.4] + [loop(C(0, 36.6, 2.7), 0.6), C(0, 36.6, 0.8)]
-    p = yard("porch", body, ink, scales(-20, 20, 32.2, 45.5, 4.6, 3.0), tabs=(-14.0, 14.0))
-    p.lines = [l for g in p.lines for l in lines_of(g.difference(C(0, 36.6, 4.2))) if l.length > 2.0]
-    return p
+    posts = [tube([(x, 0), (x, 31)], 4.6, 4.2, 1.8, 2.0, 0.55) for x in (-14, 14)]
+    front, beam = P((-20.5, 31.0), (20.5, 31.0), (0, 42.4)), R(-20.5, 29.4, 20.5, 32.2, 0.8)
+    drift = U(sym(U(*[C(20.5 - 20.5 * t, 31.6 + 11.2 * t, r) for t, r in ((0.10, 1.8), (0.34, 2.1), (0.58, 1.9), (0.82, 2.2))])), C(0, 42.6, 2.5))
+    ice = icicles(-11.4, 11.4, 29.6, (2.8, 4.4, 3.0, 4.8, 2.6, 4.2, 3.2))
+    braces = sym(P((11.8, 29.8), (7.2, 29.8), (11.8, 25.2)))
+    m = U(mound(12, 2.6, -14), mound(12, 2.6, 14))
+    ink = [g for _, st in posts for g in st if 3.8 < g.centroid.y < 28.6] + both([scallops((1.8, 40.0), (16.4, 31.9), 5, 0.9)])
+    ink += [loop(C(0, 35.6, 2.5), 0.9), C(0, 32.9, 0.7)] + [C(2.5 * math.cos(math.radians(a)), 35.6 + 2.5 * math.sin(math.radians(a)), 0.62) for a in (30, 150, 270)]
+    ink += [C(x, 30.8, 0.6) for x in (-18, -9, -4.5, 0, 4.5, 9, 18)] + edge(m, U(posts[0][0], posts[1][0]))
+    return yard("porch", U(soft(U(posts[0][0], posts[1][0], front, beam, braces), 0.5), drift, ice, m), ink, tabs=(-14.0, 14.0))
 
 
 @deco
 def holly_bush():
-    body = U(C(-5, 5.6, 5.3), C(0.6, 8.6, 6.3), C(6.2, 5.3, 5.1), C(-9, 3, 3.7), C(10.2, 2.8, 3.5), R(-9, 0, 10.2, 4))
-    ink = []
-    for x, z in ((-5.2, 6.2), (1, 10.2), (6.6, 5.4)):
-        ink += [C(x - 0.95, z, 0.85), C(x + 0.95, z, 0.85), C(x, z + 1.6, 0.85), loop(leaf(x - 1.6, z - 1.0, 3.8, 2.0, 205), 0.45), loop(leaf(x + 1.6, z - 1.0, 3.8, 2.0, -25), 0.45)]
-    return yard("holly bush", body, ink, qty=2)
-
-
-@deco
-def topiary():
-    shape = U(P((-4.6, 0), (4.6, 0), (5.8, 7.5), (-5.8, 7.5)), R(-6.4, 6.6, 6.4, 8.6, 0.6), R(-1.7, 8, 1.7, 14), C(0, 19.6, 7.2), R(-1.6, 25, 1.6, 28.6), C(0, 31.4, 4.4))
-    ink = [R(-5.4, 3.0, 5.4, 4.3), ln(quad((-6.4, 21.4), (0, 16.4), (6.4, 21.4)), 0.6), C(-3.2, 17.4, 0.8), C(3.2, 17.4, 0.8), C(0, 22.6, 0.8), C(-1.4, 31, 0.7), C(1.6, 32.6, 0.7),
-           ln([(-5.8, 7.6), (5.8, 7.6)], 0.45)]
-    return yard("topiary", U(soft(shape, 0.4), mound(15, 2.0)), ink)
-
-
-@deco
-def penguin():
-    torso = blob((0, 22.4), (4.6, 20.6), (6.4, 15.6), (7.4, 9), (6.4, 3.4), (3, 0.8), (-3, 0.8), (-6.4, 3.4), (-7.4, 9), (-6.4, 15.6), (-4.6, 20.6))
-    wings = U(E(7.4, 10.6, 1.9, 5.2, 14), E(-7.4, 10.6, 1.9, 5.2, -14))
-    feet = U(E(3.4, 1.9, 3.2, 1.5), E(-3.4, 1.9, 3.2, 1.5))
-    belly = U(E(0, 8.4, 4.7, 7.0), C(-2.0, 16.9, 2.5), C(2.0, 16.9, 2.5))
-    scarf = R(-7.6, 12.3, 7.6, 14.3)
-    tail = R(5.3, 7.4, 7.8, 12.8, 0.8)
-    band = scarf.intersection(belly.buffer(0.3)).buffer(0.05, join_style=2)      # the scarf shows light on the dark coat and dark across the white front;
-    coat = U(U(torso, wings).difference(U(belly, scarf, tail)), band)            # the dark band runs 0.3 mm under the coat so the two are joined, not corner to corner
-    ink = [coat, C(-1.9, 17.3, 0.65), C(1.9, 17.3, 0.65), P((-1.3, 16.1), (1.3, 16.1), (0, 14.8))]
-    return yard("penguin", U(torso, wings, feet, tail, mound(17, 2.8)), ink)
-
-
-@deco
-def cat():
-    torso = blob((-5.6, 0.6), (5.6, 0.6), (6.3, 6), (4.9, 12), (2.6, 15), (-1.4, 14.6), (-5, 11), (-6.8, 5.6))
-    ears = U(P((-2.3, 20.6), (-1.5, 25.8), (1.4, 22.4)), P((3.0, 22.6), (5.9, 25.8), (6.7, 20.8)))
-    tail = ln(curve((-5.4, 2.8), (-10, 3.8), (-11.6, 8), (-9.6, 11.8)), 3.0)
-    ink = [E(0.4, 18.9, 0.75, 1.05), E(4.0, 18.9, 0.75, 1.05), P((1.6, 17.3), (2.8, 17.3), (2.2, 16.6)), ln([(2.2, 16.6), (2.2, 15.9)], 0.4),
-           ln([(-0.2, 16.8), (-2.4, 17.2)], 0.4), ln([(-0.2, 16.2), (-2.4, 15.9)], 0.4), ln([(4.6, 16.8), (6.8, 17.2)], 0.4), ln([(4.6, 16.2), (6.8, 15.9)], 0.4),
-           ln([(-1.8, 13.6), (5.4, 13.2)], 1.3), C(2.4, 12.0, 1.0), ln([(-6.0, 8.2), (-3.4, 8.8)], 0.6), ln([(-6.2, 5.8), (-3.6, 6.2)], 0.6), ln([(-5.4, 10.6), (-3.0, 11.2)], 0.6),
-           ln([(1.6, 1.4), (1.6, 7.6)], 0.5), ln([(4.0, 1.4), (4.0, 7.0)], 0.5)]
-    return yard("cat", U(soft(U(torso, C(2.2, 18.2, 5.0), ears, tail), 0.4), mound(19, 2.4, -1.0)), ink)
-
-
-def toadstool(x, s, lean=0.0):
-    cap = Polygon(arc(0, 9.5, 9.5, 8.5, 0, math.pi))
-    stem = P((-3.4, -1), (3.4, -1), (2.5, 9.8), (-2.5, 9.8))
-    spots = U(C(-4.5, 13, 1.7), C(1, 15.3, 2.0), C(5.4, 12.2, 1.4), C(-1.2, 11.4, 1.1), C(-7, 10.9, 0.9), C(3, 11.0, 0.9))
-    place = lambda g: affinity.translate(affinity.rotate(affinity.scale(g, s, s, origin=(0, 0)), lean, origin=(0, 0)), x, 0)
-    return place(U(cap, stem)), [place(cap.difference(spots)), place(ln([(-2.3, 7.4), (0, 6.8), (2.3, 7.4)], 0.5 / s))]
-
-
-@deco
-def toadstool_one():
-    shape, ink = toadstool(0, 1.0)
-    return yard("toadstool", U(soft(shape, 0.5), mound(15, 2.2)), ink)
-
-
-@deco
-def toadstool_three():
-    parts = [toadstool(-5.6, 0.78, 6), toadstool(3.6, 0.56, -8), toadstool(9.2, 0.4, -14)]
-    return yard("toadstool patch", U(soft(U(*[s for s, _ in parts]), 0.4), mound(23, 2.4, 0.6)), [g for _, i in parts for g in i])
+    spread = ((0.0, 3.2, 12.8, 3.7, 90), (-1.4, 3.0, 12.0, 3.6, 153), (1.4, 3.0, 12.0, 3.6, 27))
+    fan = [holly_leaf(x, z, length, width, a) for x, z, length, width, a in spread]
+    berries, m = U(C(-1.7, 4.5, 1.45), C(1.7, 4.5, 1.45), C(0, 7.2, 1.45)), mound(22, 2.8)
+    ink = stack([m] + fan)
+    for x, z, length, _, a in spread:                                  # a rib down each leaf
+        c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
+        ink.append(ln([(x + length * 0.3 * c, z + length * 0.3 * s), (x + length * 0.84 * c, z + length * 0.84 * s)], 0.45))
+    ink = [f for g in ink for f in polys_of(g.difference(berries.buffer(0.55))) if f.area > 0.3] + list(polys_of(berries))
+    return yard("holly bush", U(soft(U(*fan), 0.35), C(0, 4.8, 3.6), m), ink, qty=2)
 
 
 @deco
 def nutcracker():
-    shape = U(R(-6.6, 0, 6.6, 2.6), R(-4.8, 2.4, 4.8, 5.4), R(-4.2, 5, 4.2, 12.5), P((-5.2, 12), (5.2, 12), (5.6, 24.6), (-5.6, 24.6)), R(-8.0, 13.4, -5.2, 24, 1.0),
-              R(5.2, 13.4, 8.0, 24, 1.0), C(-6.8, 24.2, 1.9), C(6.8, 24.2, 1.9), R(-4, 24.5, 4, 31.5, 0.8), R(-4.4, 31, 4.4, 39.6, 0.6), R(-5.3, 30.6, 5.3, 32.5, 0.6), C(0, 40.2, 1.9))
-    ink = [R(-3.9, 33.0, 3.9, 39.1).difference(C(0, 36, 1.5)), C(-1.6, 29.2, 0.6), C(1.6, 29.2, 0.6), ln(quad((0, 27.6), (-1.6, 26.6), (-3.2, 27.8)), 0.7),
-           ln(quad((0, 27.6), (1.6, 26.6), (3.2, 27.8)), 0.7), loop(R(-2.1, 24.9, 2.1, 26.3), 0.45), ln([(0, 24.9), (0, 26.3)], 0.4), R(-5.3, 12.4, 5.3, 13.9),
-           R(-7.9, 15.0, -5.4, 16.1), R(5.4, 15.0, 7.9, 16.1), ln([(0, 5.8), (0, 12)], 0.45), R(-4.6, 2.9, -0.5, 5.2), R(0.5, 2.9, 4.6, 5.2)]
-    for z in (16.2, 19.0, 21.8):
-        ink += [C(-1.7, z, 0.6), C(1.7, z, 0.6), ln([(-1.7, z), (1.7, z)], 0.4)]
+    coat, head = P((-5.2, 12.2), (5.2, 12.2), (5.9, 25.2), (-5.9, 25.2)), R(-4.3, 24.8, 4.3, 32.6, 1.4)
+    hat, brim = R(-4.7, 32.0, 4.7, 41.0, 0.9), R(-5.6, 31.4, 5.6, 33.5, 0.8)
+    shape = U(R(-6.9, -2, 6.9, 2.8, 0.6), R(-4.3, 2.6, 4.3, 12.6), coat, sym(U(R(5.4, 13.8, 8.4, 24.6, 1.3), C(6.9, 13.5, 1.75), E(6.9, 25.0, 2.6, 1.8), C(4.8, 27.4, 1.7), C(4.9, 25.5, 1.5))),
+              head, hat, brim, C(0, 42.0, 1.9))
+    ink = [R(-4.2, 33.9, 4.2, 40.6).difference(star(0, 37.3, 2.2, 1.0)), C(0, 42.0, 1.0), C(-1.7, 30.0, 0.6), C(1.7, 30.0, 0.6), loop(R(-2.0, 25.4, 2.0, 27.0), 0.45),
+           ln([(-0.65, 25.4), (-0.65, 27.0)], 0.4), ln([(0.65, 25.4), (0.65, 27.0)], 0.4), ln([(-3.7, 24.9), (3.7, 24.9)], 0.45), ln([(0, 5.8), (0, 12.0)], 0.45),
+           R(-5.6, 12.8, 5.6, 14.5).difference(R(-1.2, 12, 1.2, 15)), loop(R(-0.9, 13.0, 0.9, 14.3), 0.4)]
+    ink += both([ln([(0.9, 31.0), (2.7, 31.4)], 0.55), P((0.1, 28.5), (1.7, 27.6), (3.4, 28.5), (1.7, 29.1)), R(0.45, 2.9, 4.1, 5.4), R(5.5, 15.2, 8.3, 16.5), C(6.9, 25.0, 0.6)])
+    for z in (17.0, 19.8, 22.6):                                       # braid across the chest
+        ink += [C(-2.3, z, 0.62), C(2.3, z, 0.62), ln([(-2.3, z), (2.3, z)], 0.45)]
     return yard("nutcracker", shape, ink)
 
 
 @deco
 def santa():
-    coat = blob((-8.6, -1), (8.6, -1), (8.2, 6), (6.4, 13.5), (4.5, 17), (-4.5, 17), (-6.4, 13.5), (-8.2, 6))
-    hat = blob((-5.8, 22.8), (5.8, 22.8), (5.2, 27), (7.2, 31.2), (4.4, 31.6), (0.6, 29.6), (-3.6, 26.8))
-    brim = R(-6.6, 21.6, 6.6, 24.4, 1.3)
-    arms = U(E(-8.4, 10.6, 2.5, 5.6, -12), E(8.4, 10.6, 2.5, 5.6, 12), C(-9.6, 5.4, 2.3), C(9.6, 5.4, 2.3))
-    ink = [hat.difference(brim.buffer(0.3)).difference(C(6.6, 31.6, 2.6)), C(-2, 20.6, 0.6), C(2, 20.6, 0.6), loop(C(0, 19.0, 1.0), 0.45),
-           ln(curve((-5.2, 19.6), (-4.6, 15), (-2.6, 11.6), (0, 10.4), (2.6, 11.6), (4.6, 15), (5.2, 19.6)), 0.55), ln(quad((0, 17.9), (-1.8, 16.5), (-3.6, 17.7)), 0.55),
-           ln(quad((0, 17.9), (1.8, 16.5), (3.6, 17.7)), 0.55), R(-8.4, 6.6, 8.4, 8.9).difference(R(-2.0, 6.2, 2.0, 9.3)), loop(R(-1.3, 6.9, 1.3, 8.6), 0.45),
-           ln([(0, 0.8), (0, 6.0)], 0.5), C(-9.6, 5.4, 1.8), C(9.6, 5.4, 1.8), R(-6.6, 0.4, -1, 2.3), R(1, 0.4, 6.6, 2.3)]
-    return yard("Santa", soft(U(coat, C(0, 20, 5.6), hat, C(6.6, 31.6, 2.3), brim, arms), 0.4), ink)
+    coat = blob((-8.8, -1), (8.8, -1), (8.8, 5.5), (7.2, 12.5), (5.0, 17.6), (-5.0, 17.6), (-7.2, 12.5), (-8.8, 5.5))
+    head, brim, pom = C(0, 21.2, 5.3), R(-6.5, 24.3, 6.5, 27.3, 1.4), C(9.6, 26.8, 2.4)
+    cone = U(P((-5.6, 26.3), (5.6, 26.3), (3.4, 32.5), (-2.0, 33.1)), ln(curve((-0.4, 31.5), (3.8, 33.5), (7.6, 31.7), (9.2, 28.5)), 3.6))
+    wave, rest = ln([(5.4, 15.2), (11.2, 18.6)], 4.4), ln([(-5.6, 15.0), (-9.2, 9.8)], 4.4)
+    glove_r, glove_l, boots = C(12.4, 19.4, 2.3), C(-9.8, 8.4, 2.3), sym(E(3.8, 0.6, 3.6, 2.2))
+    beard = blob((-5.5, 21.8), (-5.2, 17.2), (-3.2, 13.0), (0, 11.0), (3.2, 13.0), (5.2, 17.2), (5.5, 21.8), (2.8, 19.5), (0, 19.0), (-2.8, 19.5))
+    bare = U(beard.buffer(0.4), head.buffer(0.3), R(-1.5, 2, 1.5, 12.5), box(-12, -2, 12, 5.2), R(-12, 9.3, 12, 9.75), R(-12, 6.45, 12, 6.9), R(-2.1, 6.3, 2.1, 9.9),
+             ln([(11.6, 15.35), (8.56, 20.53)], 1.5), ln([(-6.0, 9.1), (-10.95, 12.55)], 1.5), glove_r.buffer(0.3), glove_l.buffer(0.3), *edge(rest, coat, 0.5, 0.3))
+    ink = [U(coat, wave, rest).difference(bare), cone.difference(U(brim.buffer(0.35), pom.buffer(0.4), head)), glove_r, glove_l, boots.intersection(box(-9, 0, 9, 2.5)),
+           ln([(-8.3, 2.5), (8.3, 2.5)], 0.45), loop(R(-1.3, 7.3, 1.3, 8.9), 0.5), C(-1.9, 22.6, 0.6), C(1.9, 22.6, 0.6), C(0, 20.9, 0.95)]
+    ink += both([ln(curve((0.25, 19.5), (1.5, 18.2), (3.1, 18.5), (4.0, 19.9)), 0.65)]) + edge(brim, head) + edge(pom, cone, 0.45, 0.3)
+    return yard("Santa", soft(U(coat, head, brim, cone, pom, wave, rest, glove_r, glove_l, boots), 0.4), ink)
+
+
+@deco
+def mrs_claus():
+    dress = blob((-9.6, -1), (9.6, -1), (9.4, 4.5), (6.8, 12), (4.6, 16.6), (-4.6, 16.6), (-6.8, 12), (-9.4, 4.5))
+    head, hair = C(0, 20.6, 5.0), U(C(0, 21.2, 5.7), C(0, 27.5, 2.9), sym(C(5.1, 18.9, 1.9)))
+    arm = ln(curve((4.6, 15.2), (8.4, 12.4), (5.6, 10.2)), 3.4)
+    apron = U(P((-3.2, 13.4), (3.2, 13.4), (5.2, 4.4), (-5.2, 4.4)), *[C(x, 4.2, 1.45) for x in (-3.9, -1.3, 1.3, 3.9)])
+    hands, collar = sym(C(4.2, 9.8, 1.5)), sym(E(2.0, 16.0, 2.4, 1.2, -14))
+    cookie = U(C(0, 11.3, 1.25), ln([(0, 10.2), (0, 8.2)], 2.2), ln([(-2.3, 9.9), (2.3, 9.9)], 1.3), ln([(-0.5, 8.2), (-1.5, 6.3)], 1.4), ln([(0.5, 8.2), (1.5, 6.3)], 1.4))
+    bare = U(apron.buffer(0.4), box(-12, -2, 12, 2.6), collar.buffer(0.35), head, hands.buffer(0.35), *both(edge(arm, dress, 0.5, 0.3)))
+    ink = [U(dress, sym(arm)).difference(bare), cookie.difference(hands.buffer(0.3)), C(0, 15.0, 0.62)]
+    ink += both([loop(C(4.2, 9.8, 1.2), 0.4), loop(C(1.75, 20.9, 1.25), 0.4), C(1.75, 20.9, 0.42), E(2.5, 26.5, 1.6, 0.75, 20)])
+    ink += [ln([(-0.5, 21.0), (0.5, 21.0)], 0.4), smile(0, 19.3, 1.9, 1.4, 0.45), ln(arc(0, 20.5, 4.0, 4.3, math.radians(15), math.radians(165), 14), 0.5),
+            C(-0.75, 26.2, 0.65), C(0.75, 26.2, 0.65), C(0, 27.3, 0.65)]
+    return yard("Mrs Claus", soft(U(dress, hair, sym(arm)), 0.4), ink)
+
+
+@deco
+def elf():
+    tunic = U(P((-3.9, 14.8), (3.9, 14.8), (6.4, 6.6), (-6.4, 6.6)), *[P((x - 1.6, 6.8), (x + 1.6, 6.8), (x, 4.3)) for x in (-4.8, -1.6, 1.6, 4.8)])
+    legs, shoes = sym(R(0.9, 1.5, 3.9, 6.8)), sym(U(E(4.6, 1.9, 3.4, 1.7), C(7.8, 3.0, 1.4)))
+    head, ears = C(0, 18.4, 4.9), sym(U(P((3.9, 20.2), (4.3, 16.4), (6.4, 18.4)), C(7.3, 20.7, 1.25)).convex_hull)
+    hat = U(P((-5.2, 21.6), (5.2, 21.6), (1.0, 30.8), (-2.4, 30.8)), ln(curve((-0.8, 29.6), (-3.4, 32.2), (-6.6, 31.2)), 2.8))
+    bell, hands, m = C(-7.7, 30.3, 2.0), sym(C(8.9, 9.6, 1.9)), mound(18, 2.4)
+    arms = sym(ln([(4.0, 13.2), (8.2, 10.2)], 3.2))
+    ink = [hat.difference(U(R(-6, 20, 6, 23.2), bell.buffer(0.4))), zig((4.6, 22.0), (-4.6, 22.0), 5, 0.8, 0.45), zig((3.4, 14.5), (-3.4, 14.5), 4, 1.3, 0.5),
+           R(-5.4, 8.7, 5.4, 10.3).difference(R(-1.2, 8, 1.2, 11)).intersection(tunic), loop(R(-0.9, 8.9, 0.9, 10.1), 0.4), C(0, 12.4, 0.6), C(-1.7, 19.0, 0.6), C(1.7, 19.0, 0.6),
+           smile(0, 18.0, 2.0, 1.5), C(-7.7, 30.3, 1.0)]
+    ink += both([R(0.9, 3.5, 3.9, 4.4), R(0.9, 5.2, 3.9, 6.1), C(8.9, 9.6, 1.4)]) + edge(m, U(legs, shoes)) + edge(head, ears, 0.45)
+    return yard("elf", U(soft(U(tunic, legs, shoes, head, ears, hat, bell, arms, hands), 0.35), m), ink)
 
 
 @deco
 def angel():
-    wing = blob((2.2, 16.5), (6.5, 22.5), (11.5, 23), (13.2, 18.5), (11.5, 13), (6, 10.2))
-    body = soft(U(P((-9.5, -1), (9.5, -1), (3, 16.5), (-3, 16.5)), C(0, 20.6, 4.3), E(0, 25.9, 4.6, 1.5), wing, flip(wing)), 0.5)
-    ink = [C(0, 20.6, 4.3).difference(C(0, 19.2, 4.5)), ln(arc(-1.6, 20.0, 0.9, 0.7, math.pi, math.tau, 6), 0.45), ln(arc(1.6, 20.0, 0.9, 0.7, math.pi, math.tau, 6), 0.45),
-           ln(arc(0, 18.9, 1.2, 0.8, math.radians(200), math.radians(340), 6), 0.45), loop(E(0, 25.9, 3.3, 0.6), 0.45), ln(wig((-8.2, 2.8), (8.2, 2.8), 0.7, 5), 0.6),
-           star(0, 7.6, 2.3, 1.0), loop(C(0, 12.6, 1.5), 0.5), ln([(-2.8, 15.6), (-1.0, 13.4)], 0.5), ln([(2.8, 15.6), (1.0, 13.4)], 0.5)]
-    for f in (-1, 1):
-        ink += [ln([(f * x, z) for x, z in curve((4.6, 17.2), (8, 20.6), (11.2, 19.8))], 0.5), ln([(f * x, z) for x, z in curve((5.6, 14.4), (8.8, 16.6), (11.4, 15.4))], 0.5)]
-    return yard("angel", body, ink)
-
-
-@deco
-def cupcake():
-    cup = P((-6, 0), (6, 0), (7.6, 8.8), (-7.6, 8.8))
-    body = U(cup, E(0, 10.8, 8.6, 3.3), E(0, 14.4, 6.4, 2.9), E(0, 17.4, 4.2, 2.4), C(0, 19.6, 1.9), C(0, 21.6, 2.1))
-    ink = [ln(wig((-7.2, 8.9), (7.2, 8.9), 0.6, 6), 0.6), C(0, 21.6, 1.7).difference(C(-0.5, 22.1, 0.45))]
-    for x, z, a in ((-4.6, 11.4, 30), (0.6, 10.6, -20), (4.8, 11.5, 60), (-2.2, 14.7, -40), (2.6, 14.3, 20), (0, 17.5, 0)):
-        ink.append(ln([(x - 0.8 * math.cos(math.radians(a)), z - 0.8 * math.sin(math.radians(a))), (x + 0.8 * math.cos(math.radians(a)), z + 0.8 * math.sin(math.radians(a)))], 0.55))
-    lines = [LineString([(x * 0.82, 0.8), (x, 7.8)]) for x in (-5.4, -3.2, -1.1, 1.1, 3.2, 5.4)]
-    return yard("cupcake", body, ink, lines)
+    gown = blob((-9.2, -1), (9.2, -1), (8.2, 5.5), (5.0, 13.5), (3.3, 17.2), (-3.3, 17.2), (-5.0, 13.5), (-8.2, 5.5))
+    head, halo = C(0, 21.0, 4.6), E(0, 26.8, 4.7, 1.6)
+    wing = U(blob((2.4, 17.0), (5.6, 21.8), (10.2, 24.6), (13.4, 22.6), (13.0, 17.6), (11.2, 13.6), (7.6, 11.2), (4.6, 12.4)), C(12.5, 15.6, 1.7), C(10.4, 12.7, 1.7), C(7.8, 11.0, 1.7))
+    wings = sym(wing)
+    ink = stack([head, gown, wings]) + [head.difference(E(0, 19.6, 3.6, 4.4)), loop(E(0, 26.8, 3.3, 0.7), 0.45), smile(0, 19.4, 1.5, 1.1, 0.45),
+                                        star(0, 11.4, 2.7, 1.2), scallops((-8.2, 3.4), (8.2, 3.4), 6, 0.9)]
+    ink += both([ln(arc(1.5, 20.2, 0.9, 0.7, 0, math.pi, 6), 0.45), ln(curve((3.4, 16.2), (4.4, 13.0), (2.6, 11.8)), 0.5), C(1.4, 5.6, 0.55), C(4.2, 5.6, 0.55), C(6.8, 5.4, 0.55)])
+    ink += both(piped(wing, 1.5, 0.5, box(5.6, 9, 20, 30)) + piped(wing, 3.4, 0.5, box(6.6, 9, 20, 30)))
+    return yard("angel", soft(U(gown, head, halo, wings), 0.5), ink)
 
 
 @deco
 def train():
-    shape = U(R(-12, 3.5, -3, 16.5), R(-13.4, 15.8, -1.6, 18.2, 0.8), R(-3.5, 4.5, 10.5, 11.5, 1.0), R(5.6, 11, 8.6, 15.2), P((4.6, 15), (9.6, 15), (10.2, 17.4), (4.0, 17.4)),
-              C(0.6, 11.6, 2.2), C(-7.5, 4.6, 3.9), C(3, 3.8, 3.1), C(9, 3.8, 3.1), P((10.5, 1.5), (15, 1.5), (10.5, 7.5)))
-    ink = [loop(R(-10.4, 10.0, -4.6, 14.6), 0.55), loop(C(-7.5, 4.6, 2.7), 0.5), C(-7.5, 4.6, 0.9), loop(C(3, 3.8, 2.0), 0.5), C(3, 3.8, 0.7), loop(C(9, 3.8, 2.0), 0.5), C(9, 3.8, 0.7),
-           ln([(0.6, 7.4), (0.6, 11)], 0.5), ln([(6.4, 7.4), (6.4, 11)], 0.5), P((4.5, 15.7), (9.7, 15.7), (9.9, 17), (4.3, 17)), ln([(11.4, 2.4), (11.4, 5.6)], 0.45),
-           ln([(12.8, 2.4), (12.8, 3.8)], 0.45), ln([(-12.6, 17), (-2.4, 17)], 0.5)]
-    return yard("toy train", U(soft(shape, 0.4), R(-15, 0, 15.6, 2.4, 0.5), R(-15, 0, 15.6, 1.2)), ink)
-
-
-@deco
-def igloo():
-    dome = Polygon(arc(0, 0, 15.5, 16, 0, math.pi, 28))
-    door = U(R(-3.0, 0, 3.0, 4.6), C(0, 4.6, 3.0))
-    porch_ = U(R(-4.7, 0, 4.7, 4.6), C(0, 4.6, 4.7))
-    ink = [door.buffer(-0.5).intersection(box(-9, 0.4, 9, 20)), porch_.difference(porch_.buffer(-0.55)).intersection(box(-9, 0.4, 9, 20))]
-    tiers = (1.1, 4.3, 7.5, 10.6, 13.4)
-    rows = [LineString([(-16, z), (16, z)]).difference(porch_.buffer(0.9)) for z in tiers[1:]]
-    joints = []
-    for k, (z0, z1) in enumerate(zip(tiers, tiers[1:])):
-        half = 15.5 * math.sqrt(1 - (z1 / 16) ** 2) - 1.2              # how far out this course reaches at its top
-        n = max(1, round(half / 2.3))
-        xs = [half * (2 * i + 1 - (k % 2)) / (2 * n) for i in range(n + 1)]
-        joints += [LineString([(f * x, z0), (f * x, z1)]) for x in xs for f in (-1, 1) if 0.4 < x < half and not porch_.buffer(1.2).intersects(Point(f * x, (z0 + z1) / 2))]
-    snow = U(*[C(x, 0.2, r) for x, r in ((-15.2, 2.2), (15.4, 2.0), (-12.0, 1.5), (12.4, 1.4))]).intersection(box(-20, 0, 20, 9))
-    return yard("igloo", U(dome, snow), ink, [l for g in rows for l in lines_of(g)], whole=joints)
+    cab, roof_, boiler = R(-13, 4, -4, 17.6), R(-14.4, 16.8, -2.6, 19.2, 0.9), R(-4.5, 5, 10.2, 12.6, 1.2)
+    funnel = U(R(5.9, 12, 8.7, 16.2), P((4.9, 15.8), (9.7, 15.8), (10.5, 18.4), (4.1, 18.4)))
+    wheels = U(C(-8.4, 4.8, 4.2), C(2.4, 3.9, 3.2), C(8.6, 3.9, 3.2))
+    shape = U(cab, roof_, boiler, C(1.4, 12.8, 2.3), funnel, C(6.8, 20.4, 2.5), C(3.6, 22.6, 2.3), P((10, 1.6), (15.4, 1.6), (10, 8)), wheels, snowcap(-13.6, -3.4, 19.0, 1.5, 3))
+    ink = [loop(R(-10.9, 10.6, -6.1, 15.2, 0.6), 0.55), loop(C(-8.4, 4.8, 2.9), 0.5), C(-8.4, 4.8, 0.9), loop(C(2.4, 3.9, 2.0), 0.5), C(2.4, 3.9, 0.7), loop(C(8.6, 3.9, 2.0), 0.5), C(8.6, 3.9, 0.7),
+           P((4.4, 16.4), (10.2, 16.4), (10.4, 18.0), (4.2, 18.0)), scallops((-3.4, 11.6), (9.2, 11.6), 3, 1.5), ln([(12.9, 2.5), (10.7, 5.1)], 0.45),
+           ln(arc(6.8, 20.4, 1.2, 1.2, 0.6, 4.6, 8), 0.45), ln(arc(3.6, 22.6, 1.0, 1.0, 0.6, 4.6, 8), 0.45)]
+    ink += [C(x, 11.6, 0.6) for x in (-3.4, 0.8, 5.0, 9.2)] + edge(wheels, U(cab, boiler)) + edge(roof_, cab)
+    return yard("toy train", U(soft(shape, 0.4), R(-15.6, -2, 16, 2.2, 0.6)), ink)
 
 
 @deco
 def candle():
-    _, stripes = tube([(0, 4.6), (0, 20.6)], 6.6, 4.2, 1.8, 2.4)
-    hl, hr = leaf(-2.4, 3.2, 7.4, 3.4, 168), leaf(2.4, 3.2, 7.4, 3.4, 12)
-    shape = U(R(-3.3, 2, 3.3, 22, 0.5), C(-1.9, 22, 1.5), C(1.3, 22.3, 1.9), R(1.5, 17.6, 3.3, 22), blob((0, 31.6), (2.6, 26.6), (1.8, 23.6), (0, 22.8), (-1.8, 23.6), (-2.6, 26.6)), hl, hr)
-    ink = stripes + [blob((0, 29), (1.3, 26.4), (0, 24.2), (-1.3, 26.4)), ln([(-8.4, 3.4), (-3.8, 3.2)], 0.45), ln([(3.8, 3.2), (8.4, 3.4)], 0.45), C(-0.9, 3.4, 0.8), C(0.9, 3.4, 0.8)]
-    return yard("candle", U(soft(shape, 0.3), R(-8.4, 0, 8.4, 2.4)), ink)
-
-
-@deco
-def teddy():
-    shape = U(E(0, 8.2, 6.6, 7.0), C(0, 16.6, 5.3), C(-4.3, 20.7, 2.3), C(4.3, 20.7, 2.3), E(-6.8, 9.6, 2.3, 4.2, -20), E(6.8, 9.6, 2.3, 4.2, 20), C(-5.2, 2.8, 3.2), C(5.2, 2.8, 3.2))
-    ink = [C(-1.9, 17.6, 0.65), C(1.9, 17.6, 0.65), loop(E(0, 15.3, 2.5, 1.9), 0.45), E(0, 15.9, 0.9, 0.6), C(-4.3, 20.7, 1.1), C(4.3, 20.7, 1.1), loop(E(0, 7.6, 3.6, 4.0), 0.5),
-           C(-5.2, 2.8, 1.5), C(5.2, 2.8, 1.5), P((0, 11.9), (-2.8, 13.2), (-2.8, 10.6)), P((0, 11.9), (2.8, 13.2), (2.8, 10.6))]
-    return yard("teddy bear", U(soft(shape, 0.4), mound(18, 2.2)), ink)
+    wax, m = R(-3.8, 2.2, 3.8, 22.8, 1.0), mound(18, 2.4)
+    flame = U(blob((0, 32.2), (2.5, 27.4), (2.0, 24.4), (0, 23.2), (-2.0, 24.4), (-2.5, 27.4)), R(-1.5, 22, 1.5, 24.6))
+    left, right = holly_leaf(-2.4, 3.2, 8.8, 3.1, 166), holly_leaf(2.4, 3.2, 8.8, 3.1, 14)
+    berries = [C(-1.3, 4.4, 1.1), C(1.3, 4.4, 1.1), C(0, 6.4, 1.1)]
+    _, stripes = tube([(0, 8.6), (0, 18.6)], 7.6, 4.0, 1.5, 2.6)
+    ink = stripes + berries + stack([m, left, right, wax]) + [blob((0, 29.6), (1.25, 27.0), (0, 25.0), (-1.25, 27.0)), ln([(0, 22.9), (0, 24.2)], 0.5),
+                                                               ln(curve((-3.2, 21.0), (-2.0, 19.6), (-0.6, 21.2), (0.8, 18.6), (2.0, 20.8), (3.2, 20.0)), 0.5),
+                                                               ln([(-4.2, 3.5), (-9.6, 4.9)], 0.45), ln([(4.2, 3.5), (9.6, 4.9)], 0.45)]
+    return yard("Advent candle", U(wax, flame, soft(U(left, right), 0.35), m), ink)
 
 
 @deco
 def stop_sign():
-    pole, stripes = tube([(0, 0), (0, 22)], 4.4)
-    plate = Polygon([(11.8 * math.cos(math.radians(22.5 + 45 * i)), 31 + 11.8 * math.sin(math.radians(22.5 + 45 * i))) for i in range(8)])
-    snow = U(*[C(x, 41.6, r) for x, r in ((-3.4, 1.9), (0.4, 2.3), (3.8, 1.8))])
-    ink = [g for g in stripes if 3.4 < g.centroid.y < 18.6] + [loop(plate.buffer(-1.2), 0.5), text("SANTA", 2.4, 0, 35.7), text("STOP", 4.2, 0, 30.9), text("HERE", 2.4, 0, 26.0)]
-    return yard("Santa stop sign", U(pole, plate, snow, mound(15, 2.6)), ink)
+    pole, stripes = tube([(0, 0), (0, 22)], 4.4, 4.2, 1.8, 2.0, 0.55)
+    plate = Polygon([(12.0 * math.cos(math.radians(22.5 + 45 * i)), 31.6 + 12.0 * math.sin(math.radians(22.5 + 45 * i))) for i in range(8)])
+    m = mound(15, 2.6)
+    ink = [g for g in stripes if 3.8 < g.centroid.y < 18.6] + [loop(plate.buffer(-1.2), 0.5), text("SANTA", 2.5, 0, 36.4), text("STOP", 4.4, 0, 31.5), text("HERE", 2.5, 0, 26.5)] + edge(m, pole)
+    return yard("Santa stop sign", U(pole, plate, snowcap(-4.8, 4.8, 42.6, 1.7, 3), m), ink)
+
+
+def pinwheel(x, y, r0, r1, n=6, twist=0.9):
+    """The dark wedges of a peppermint swirl about (x, y)."""
+    out = []
+    for k in range(n):
+        rim = lambda off: [(x + r * math.cos(k * math.tau / n + off + twist * r / r1), y + r * math.sin(k * math.tau / n + off + twist * r / r1))
+                           for r in (r0 + (r1 - r0) * i / 12 for i in range(13))]
+        out.append(Polygon(rim(0) + rim(math.pi / n)[::-1]).buffer(0))
+    return out
+
+
+@deco
+def lollipop():
+    b, bi = bow(0, 14.6, 4.7)
+    m = mound(15, 2.6)
+    ink = pinwheel(0, 28.6, 1.7, 8.9, 8, 1.0) + [C(0, 28.6, 1.0), loop(C(0, 28.6, 8.9), 0.5)] + bi + edge(m, R(-1.8, 0, 1.8, 20))
+    return yard("peppermint lollipop", U(C(0, 28.6, 9.9), R(-1.8, 0, 1.8, 20), b, m), ink)
+
+
+@deco
+def star_pick():
+    stick, stripes = tube([(0, 0), (0, 24)], 4.0, 3.8, 1.6, 1.9)
+    b, bi = bow(0, 13.4, 4.6)
+    m = mound(15, 2.6)
+    ink = [f for g in stripes if 3.8 < g.centroid.y < 19.5 for f in polys_of(g.difference(b.buffer(0.7))) if f.area > 0.4] + bi + edge(m, stick)
+    ink += [loop(star(0, 30.2, 7.3, 3.4), 0.55), star(0, 30.2, 3.1, 1.4)]
+    return yard("Christmas star", U(soft(star(0, 30.2, 11.9, 5.5), 1.05), stick, b, m), ink)
+
+
+@deco
+def poinsettia():
+    pot, lip, stem = P((-5.0, 0), (5.0, 0), (6.4, 8.8), (-6.4, 8.8)), R(-7.2, 7.8, 7.2, 10.2, 0.7), R(-1.7, 9, 1.7, 16.6)
+    spread = ((10.0, 90), (9.8, 38), (9.8, 142), (9.4, -14), (9.4, 194), (7.6, -62), (7.6, 242))
+    bracts = [leaf(0, 16.6, length, 5.2, a) for length, a in spread]
+    middle = C(0, 16.6, 2.3)
+    ink = [f for g in stack(bracts + [lip, pot]) for f in polys_of(g.difference(middle)) if f.area > 0.3]
+    for length, a in spread:
+        c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
+        ink.append(ln([(3.4 * c, 16.6 + 3.4 * s), (length * 0.8 * c, 16.6 + length * 0.8 * s)], 0.45))
+    ink += [C(0, 16.6, 0.62)] + [C(1.5 * math.cos(i * math.tau / 6), 16.6 + 1.5 * math.sin(i * math.tau / 6), 0.5) for i in range(6)]
+    ink += [ln([(-5.6, 5.9), (5.6, 5.9)], 0.45), ln([(-5.2, 3.3), (5.2, 3.3)], 0.45)] + [C(x, 4.6, 0.55) for x in (-3.6, -1.2, 1.2, 3.6)]
+    return yard("poinsettia", U(soft(U(*bracts), 0.4), stem, pot, lip, mound(14, 2.2)), ink)
+
+
+@deco
+def penguin():
+    torso = blob((0, 22.4), (4.6, 20.6), (6.4, 15.6), (7.4, 9), (6.4, 3.4), (3, 0.8), (-3, 0.8), (-6.4, 3.4), (-7.4, 9), (-6.4, 15.6), (-4.6, 20.6))
+    wings, feet, m = sym(E(7.4, 10.6, 1.9, 5.2, 14)), sym(E(3.4, 1.9, 3.2, 1.5)), mound(17, 2.6)
+    belly = U(E(0, 8.4, 4.7, 7.0), C(-2.0, 16.9, 2.5), C(2.0, 16.9, 2.5))
+    brim, pom = R(-5.7, 20.2, 5.7, 22.9, 1.2), C(8.0, 22.2, 2.2)
+    cone = U(P((-4.6, 22), (4.6, 22), (2.4, 27.6), (-2.0, 28.0)), ln(curve((0, 27.0), (3.4, 28.6), (6.6, 26.6), (7.7, 23.8)), 3.2))
+    band, end = R(-8.6, 11.8, 8.6, 14.2), R(4.9, 6.6, 7.7, 12.4, 0.8)
+    bars = U(*[R(x, 11, x + 0.9, 15) for x in (-6.6, -4.4, -2.2, 0, 2.2, 4.4, 6.6)], *[R(4, z, 8.6, z + 0.8) for z in (7.6, 9.4)])
+    coat = U(torso, wings).difference(U(belly, band, end, brim.buffer(0.3)))
+    ink = [coat, bars.intersection(U(band, end)), cone.difference(U(brim.buffer(0.35), pom.buffer(0.4))), C(-1.9, 17.4, 0.65), C(1.9, 17.4, 0.65), P((-1.3, 16.2), (1.3, 16.2), (0, 14.9))]
+    ink += strokes(U(band, end).boundary.intersection(belly.buffer(-0.2)), 0.45) + edge(m, U(torso, feet))
+    return yard("penguin in a Santa hat", U(torso, wings, feet, end, brim, cone, pom, m), ink)
+
+
+@deco
+def rocking_horse():
+    rocker = U(ln(arc(0, 27.6, 26, 26, math.radians(-120), math.radians(-60), 16), 2.8), sym(C(13.3, 5.7, 1.9)))
+    torso, neck, head = E(-0.4, 15.2, 8.2, 4.7), ln([(5.4, 17.2), (8.8, 23.8)], 5.2), E(11.2, 25.2, 4.4, 2.8, -32)
+    legs = U(ln([(5.2, 13.0), (8.6, 4.6)], 3.2), ln([(-5.8, 13.0), (-9.2, 4.6)], 3.2))
+    mane = U(C(4.9, 24.8, 1.8), C(3.9, 22.4, 1.8), C(3.2, 20.0, 1.8))
+    ear = U(P((7.3, 26.6), (10.5, 26.8), (8.8, 28.2)), C(8.6, 29.5, 1.25)).convex_hull
+    tail, m = ln(curve((-8.2, 16.4), (-11.8, 16.0), (-12.8, 11.4)), 3.2), mound(20, 2.6)
+    saddle = U(E(-0.6, 18.2, 3.8, 2.4), R(-1.2, 11.2, 0.0, 17))
+    ink = [saddle.intersection(torso.buffer(-0.5)), C(10.3, 26.1, 0.6), C(13.4, 23.2, 0.45), ln(curve((12.2, 26.0), (11.0, 23.8), (9.6, 22.6)), 0.5), ln(curve((10.4, 23.4), (6.6, 20.4), (3.0, 19.4)), 0.45),
+           C(8.5, 4.9, 1.3), C(-9.1, 4.9, 1.3), C(-5.0, 14.4, 0.5), C(-6.4, 16.2, 0.5), C(-3.6, 13.0, 0.5), C(4.0, 13.6, 0.5)]
+    ink += edge(mane, U(neck, torso), 0.45) + edge(m, U(rocker, legs)) + edge(tail, torso, 0.45) + beads(arc(0, 27.6, 26, 26, math.radians(-112), math.radians(-106), 3), 2.2, 0.5) \
+        + beads(arc(0, 27.6, 26, 26, math.radians(-74), math.radians(-68), 3), 2.2, 0.5)
+    return yard("rocking horse", U(soft(U(torso, neck, head, legs, mane, ear, tail), 0.4), rocker, m), ink)
+
+
+@deco
+def snow_globe():
+    base, glass = U(P((-9.6, 0), (9.6, 0), (7.8, 6.4), (-7.8, 6.4)), R(-8.4, 5.6, 8.4, 7.9, 0.7)), C(0, 17.9, 10.6)
+    fir_ = U(P((-5.9, 12.6), (0.5, 12.6), (-2.7, 17.4)), P((-5.1, 15.6), (-0.3, 15.6), (-2.7, 20.2)), P((-4.3, 18.6), (-1.1, 18.6), (-2.7, 23.0)), R(-3.2, 11.4, -2.2, 12.8))
+    ink = [loop(C(0, 17.9, 9.5), 0.5), fir_, ln(curve((-7.8, 12.0), (-3, 11.2), (2, 11.9), (7.6, 11.4)), 0.5), loop(C(3.9, 13.4, 1.7), 0.45), loop(C(3.9, 16.0, 1.2), 0.45), R(3.0, 17.0, 4.8, 18.5),
+           ln(arc(0, 17.9, 8.0, 8.0, math.radians(112), math.radians(158), 8), 0.6), loop(R(-4.4, 1.5, 4.4, 4.5, 0.6), 0.45), star(0, 3.0, 1.25, 0.56), ln([(-7.9, 5.7), (7.9, 5.7)], 0.45)]
+    ink += [C(x, z, 0.5) for x, z in ((-6.4, 19.6), (0.6, 21.6), (2.6, 24.6), (6.4, 21.0), (-0.6, 25.6), (7.0, 16.2), (-5.6, 24.2), (1.4, 17.0), (4.4, 22.6))]
+    return yard("snow globe", U(base, glass), ink)
+
+
+@deco
+def toy_sack():
+    sack = blob((-9.4, 0), (9.4, 0), (10.6, 7), (8.8, 14.2), (5.6, 18.6), (-5.6, 18.6), (-8.8, 14.2), (-10.6, 7))
+    teddy, parcel = U(C(-3.2, 21.6, 3.3), C(-5.6, 24.3, 1.5), C(-0.8, 24.3, 1.5)), turn(R(1.0, 17.4, 6.4, 23.8), -14, 3.7, 20.6)
+    ribbon = turn(U(R(3.1, 16, 4.3, 25), R(0, 20.5, 8, 21.7)), -14, 3.7, 20.6)
+    stick, stripes = tube([(6.4, 16.8), (7.4, 24.2)] + arc(9.7, 24.5, 2.3, 2.3, math.radians(172), math.radians(-25), 10)[1:], 2.8, 2.6, 1.1, 1.2)
+    m = mound(22, 2.4)
+    ink = stack([m, sack, teddy, parcel, stick]) + [C(-4.3, 22.3, 0.5), C(-2.1, 22.3, 0.5), E(-3.2, 21.0, 0.8, 0.55), parcel.difference(U(sack.buffer(0.6), teddy.buffer(0.6), ribbon))]
+    ink += [f for g in stripes for f in polys_of(g.difference(U(sack, parcel).buffer(0.5))) if f.area > 0.25]
+    ink += [loop(star(2.4, 8.4, 3.3, 1.5), 0.5), ln(arc(0, 18.3, 5.6, 1.7, math.pi * 1.08, math.pi * 1.92, 12), 0.5), ln(curve((-4.6, 16.2), (-5.9, 13.4), (-5.4, 11.0)), 0.45),
+            ln(curve((4.8, 16.2), (6.4, 13.2), (5.8, 10.4)), 0.45), turn(loop(R(-6.6, 4.6, -2.4, 8.8, 0.4), 0.45), 8, -4.5, 6.7)]
+    ink += turn([ln([(-5.6, 6.7), (-3.4, 6.7)], 0.4), ln([(-4.5, 5.6), (-4.5, 7.8)], 0.4)], 8, -4.5, 6.7)
+    return yard("Santa's sack", U(sack, teddy, parcel, stick, m), ink)
+
+
+@deco
+def cocoa():
+    cup, m = soft(P((-6.8, 0.4), (6.8, 0.4), (7.6, 13.0), (-7.6, 13.0)), 0.8), mound(19, 2.2)
+    cream = U(C(-3.8, 13.8, 2.9), C(0.4, 14.9, 3.3), C(4.2, 13.6, 2.6))
+    stick, stripes = tube([(-2.2, 12.5), (-4.4, 21.0)] + arc(-6.9, 20.3, 2.6, 2.6, math.radians(15), math.radians(195), 10)[1:], 3.0, 2.8, 1.2, 1.3)
+    ink = sprig(0, 6.6, 0.95) + edge(cream, cup) + edge(m, cup) + [f for g in stripes for f in polys_of(g.difference(U(cream, cup).buffer(0.5))) if f.area > 0.25]
+    ink += [ln([(-6.7, 10.6), (6.7, 10.6)], 0.5), ln([(-6.3, 3.4), (6.3, 3.4)], 0.5), ln(arc(0.4, 15.0, 1.7, 1.3, 0.3, 3.6, 8), 0.45)]
+    return yard("cocoa and a candy cane", U(cup, C(9.4, 7.0, 4.6), cream, stick, m), ink, holes=[C(9.5, 7.0, 2.0)])
+
+
+@deco
+def fireplace():
+    hearth, shelf = R(-12, 0, 12, 19.4), R(-13.8, 18.6, 13.8, 21.4, 0.6)
+    opening = U(R(-5.6, -1, 5.6, 9.0), Polygon(arc(0, 9.0, 5.6, 3.4, 0, math.pi, 16)))
+    fire = U(blob((0, 10.8), (2.0, 7.4), (1.5, 4.4), (0, 3.4), (-1.5, 4.4), (-2.0, 7.4)), sym(blob((3.3, 8.0), (4.5, 5.2), (3.9, 3.6), (2.7, 3.8), (2.3, 5.8))), R(-4.6, 1.0, 4.6, 2.8, 0.7))
+    socks, sock_ink = [], []
+    for x in (-8.9, 8.9):
+        leg, foot, cuff = R(x - 1.6, 9.6, x + 1.6, 17.0), E(x + 1.0, 9.6, 2.7, 1.7), R(x - 2.1, 15.6, x + 2.1, 17.8, 0.5)
+        socks.append(U(leg, foot, cuff))
+        sock_ink += [loop(U(leg, foot), 0.45), cuff, foot.intersection(box(x + 2.0, 0, 99, 99)), C(x - 0.5, 9.4, 0.9), ln([(x, 17.8), (x, 18.6)], 0.5)]
+    candles = sym(U(R(8.7, 21, 11.3, 26.4, 0.5), E(10.0, 27.8, 1.25, 1.9)))
+    fir_ = U(soft(U(P((-3.9, 21.2), (3.9, 21.2), (0, 27.0)), P((-3.0, 24.6), (3.0, 24.6), (0, 30.2))), 0.4), C(0, 29.4, 1.2))
+    clear = U(*[s.buffer(0.8) for s in socks])
+    stones = [LineString(opening.buffer(2.7).exterior.coords)]
+    for deg in (0, 27, 54, 79, 101, 126, 153, 180):                    # the stones of the arch
+        c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+        stones.append(LineString([(6.5 * c, 9.0 + 4.3 * s), (8.3 * c, 9.0 + 6.1 * s)]))
+    ink = [opening.difference(fire.buffer(0.3))] + sock_ink + [loop(opening.buffer(0.9), 0.45)] + [C(x, 20.0, 0.55) for x in (-12, -9.6, -7.2, -4.8, -2.4, 0, 2.4, 4.8, 7.2, 9.6, 12)]
+    ink += [s for g in stones for s in strokes(g.intersection(box(-11, 0.4, 11, 17)).difference(clear), 0.45)]
+    ink += both([E(10.0, 27.6, 0.55, 1.0)]) + [zig((-2.3, 23.0), (2.3, 23.0), 3, 0.9, 0.45), C(0, 26.6, 0.6), scallops((-6.3, 17.7), (6.3, 17.7), 3, 0.9, 0.45)]
+    ink += [C(x, 17.7, 0.55) for x in (-6.3, -2.1, 2.1, 6.3)]
+    return yard("fireplace with stockings", U(hearth, shelf, candles, fir_), ink)
 
 
 # ------------------------------------------------------------------ decorations: the roof ridge
 S_ = RIDER_SEAT
 
 
+def drift(reach=6.6, t=2.7):
+    """Snow over the ridge for a roof ornament to stand in: heaped up over the rail, and lying in lumps down both slopes as far as reach.
+    The lumps are centred on the line the roof is trimmed to, so the snow meets the roof square instead of running out to a point."""
+    top, lift = ROOF_TOP + 0.5, ROOF_OUT + 0.5 / C45                   # ridge() trims every roof ornament half a millimetre clear of the roof
+    on = lambda x: (x, lift - abs(x))
+    lie = LineString([on(-reach), (top - lift, top), (lift - top, top), on(reach)]).buffer(t, 12)
+    lumps, x = [], reach
+    while x > 5.0:
+        lumps += [C(*on(x), t + 0.7), C(*on(-x), t + 0.7)]
+        x -= 4.6
+    return U(lie, C(0, S_ + 1.0, 6.3), *lumps)
+
+
+def bank(w, top):
+    """A bank of snow over the ridge with a level top w to each side, for wide things to sit on."""
+    return U(drift(w - 1.2), R(-w, -60, w, top, 1.6))
+
+
 @deco
 def chimney():
-    snow = U(*[C(x, S_ + z, r) for x, z, r in ((-5.2, 24.2, 2.6), (0, 25, 3.3), (5.2, 24.2, 2.6))])
-    rows, joints = courses(-6.5, 6.5, S_ - 5.5, S_ + 20, 3.0, 4.4)
-    return ridge("chimney", U(R(-6.5, -30, 6.5, S_ + 21), R(-8.2, S_ + 20.5, 8.2, S_ + 23.8, 0.8), snow), [], rows, whole=joints)
+    snow_, flue, cap = drift(), R(-6.2, S_ + 3, 6.2, S_ + 23), R(-7.8, S_ + 22, 7.8, S_ + 25.2, 0.8)
+    top = snowcap(-7.2, 7.2, S_ + 25.0, 2.1, 3)
+    rows, joints = courses(-6.2, 6.2, S_ + 3.6, S_ + 21.6, 3.0, 4.4)
+    clear = snow_.buffer(0.9)
+    lines = [l for g in rows for l in lines_of(g.difference(clear))]
+    return ridge("chimney", U(snow_, flue, cap, top), [cap.difference(top.buffer(0.45))] + edge(snow_, flue), lines, whole=[j for j in joints if not j.intersects(clear)])
 
 
 @deco
 def stuck_santa():
-    leg, stripes = tube([(2.4, S_ + 12.6), (5.6, S_ + 23.4)], 4.2, 3.0, 1.3, 1.2)
-    boot = E(7.1, S_ + 25.4, 3.9, 2.5, 20)
-    rows, joints = courses(-7.5, 7.5, S_ - 5.5, S_ + 10, 3.0, 5.0)
-    body = U(R(-7.5, -30, 7.5, S_ + 11), R(-9.2, S_ + 10.5, 9.2, S_ + 13.6, 0.8), leg, flip(leg), boot, flip(boot))
-    ink = [g for g in stripes if g.centroid.y > S_ + 14.6] + [boot.buffer(-0.5)]
-    return ridge("boots in the chimney", body, ink + [flip(g) for g in ink], rows, whole=joints)
+    snow_, flue, cap = drift(), R(-7.4, S_ + 3, 7.4, S_ + 12.4), R(-9.0, S_ + 11.6, 9.0, S_ + 14.8, 0.8)
+    at = lambda s, off=0.0: (2.7 + 0.316 * s + 0.949 * off, S_ + 14.0 + 0.949 * s - 0.316 * off)      # s along the right leg, off out to its right
+    leg, cuff = ln([at(-1), at(9.2)], 4.6), ln([at(6.6), at(7.8)], 6.0)
+    boot = U(ln([at(8.6), at(11.2)], 4.6), E(*at(12.0, 1.9), 4.0, 2.5, 18))
+    rows, joints = courses(-7.4, 7.4, S_ + 3.6, S_ + 11.4, 3.0, 5.0)
+    clear = snow_.buffer(0.9)
+    half = [leg.difference(U(cuff.buffer(0.35), cap.buffer(0.45), box(-20, -20, 20, S_ + 14.8))), boot.difference(cuff.buffer(0.35))]
+    ink = both(half) + edge(snow_, flue) + [ln([(-8.0, S_ + 13.2), (8.0, S_ + 13.2)], 0.5)]
+    body = U(snow_, flue, cap, sym(U(leg, cuff, boot)))
+    return ridge("boots in the chimney", body, ink, [l for g in rows for l in lines_of(g.difference(clear))], whole=[j for j in joints if not j.intersects(clear)])
 
 
 @deco
 def star_finial():
-    body = U(P((-5.5, -30), (5.5, -30), (5.5, S_ + 4.6), (3.2, S_ + 8), (-3.2, S_ + 8), (-5.5, S_ + 4.6)), R(-3.2, -30, 3.2, S_ + 15), star(0, S_ + 19.5, 12.5, 5.6))
-    return ridge("star finial", body, [loop(star(0, S_ + 19.5, 8.0, 3.6), 0.6), C(0, S_ + 19.5, 1.3)])
+    snow_, post = drift(), R(-2.7, S_ + 5, 2.7, S_ + 16.5)
+    ink = [loop(star(0, S_ + 22.0, 7.7, 3.6), 0.55), star(0, S_ + 22.0, 3.2, 1.45)] + edge(snow_, post)
+    return ridge("star", U(snow_, post, soft(star(0, S_ + 22.0, 12.6, 5.9), 1.05)), ink)
 
 
 @deco
-def weathervane():
-    z = S_ + 23
-    rooster = blob((-2.5, z), (2.5, z), (5.6, z + 2.6), (6.6, z + 6.6), (9, z + 7.6), (7.2, z + 9), (6.6, z + 11.4), (4.8, z + 10), (3.6, z + 7), (1.2, z + 4.6), (-2, z + 5),
-                   (-5, z + 8.6), (-9, z + 10.4), (-8, z + 5.6), (-6, z + 2))
-    arrow = U(R(-15, S_ + 17, 15, S_ + 20), P((14, S_ + 14), (21.5, S_ + 18.5), (14, S_ + 23)),
-              P((-12.5, S_ + 18.5), (-18, S_ + 23.6), (-21.5, S_ + 23.6), (-17.5, S_ + 18.5), (-21.5, S_ + 13.4), (-18, S_ + 13.4)))
-    body = U(P((-6, -30), (6, -30), (6, S_ + 4.6), (2.2, S_ + 9), (-2.2, S_ + 9), (-6, S_ + 4.6)), R(-1.9, S_, 1.9, S_ + 24), C(0, S_ + 12.6, 3.1), arrow, rooster)
-    ink = [C(6.5, z + 8.5, 0.5), ln(curve((-1.6, z + 2.4), (1.6, z + 1.6), (3.4, z + 4)), 0.5), loop(C(0, S_ + 12.6, 1.7), 0.5), ln([(-11, S_ + 18.5), (12.6, S_ + 18.5)], 0.5),
-           ln([(-16.6, S_ + 21.4), (-14.6, S_ + 18.9)], 0.45), ln([(-16.6, S_ + 15.6), (-14.6, S_ + 18.1)], 0.45)]
-    return ridge("weathervane", soft(body, 0.3), ink)
+def fairy_lights():
+    snow_ = drift(15.0)
+    posts = [tube([(x, -16), (x, S_ + 25)], 4.2, 3.8, 1.6, 1.9) for x in (-14.6, 14.6)]
+    span = LineString(quad((-14.6, S_ + 23), (0, S_ + 12), (14.6, S_ + 23), 24))
+    lamps, ink = [], []
+    for i, f in enumerate((0.19, 0.345, 0.5, 0.655, 0.81)):
+        x, z = span.interpolate(f, normalized=True).coords[0]
+        glass = E(x, z - 4.9, 1.65, 2.3)
+        lamps += [R(x - 1.15, z - 3.2, x + 1.15, z), glass]
+        ink += [glass if i % 2 == 0 else loop(E(x, z - 4.9, 0.85, 1.45), 0.4), ln([(x - 0.75, z - 2.05), (x + 0.75, z - 2.05)], 0.5)]
+    ink += [g for _, st in posts for g in st if g.centroid.y > -3.0 and g.centroid.y < S_ + 22.5] + edge(snow_, U(posts[0][0], posts[1][0]))
+    ink += both([C(14.6, S_ + 27.0, 1.3)])
+    return ridge("string of lights", U(snow_, posts[0][0], posts[1][0], sym(C(14.6, S_ + 27.0, 2.8)), span.buffer(1.25), *lamps), ink)
 
 
 @deco
 def bell_tower():
-    bell_ = blob((-1.9, S_ + 19), (1.9, S_ + 19), (3, S_ + 15), (5.2, S_ + 11.2), (-5.2, S_ + 11.2), (-3, S_ + 15))
-    body = U(R(-11.5, -30, 11.5, S_ + 6), R(-11.5, S_ + 5, -8.3, S_ + 22), R(8.3, S_ + 5, 11.5, S_ + 22), P((-14.5, S_ + 21), (14.5, S_ + 21), (0, S_ + 33)), C(0, S_ + 34, 1.9),
-             R(-1.3, S_ + 18.5, 1.3, S_ + 21.5), bell_, C(0, S_ + 10.4, 1.5))
-    ink = [ln([(-4.2, S_ + 12.5), (4.2, S_ + 12.5)], 0.6), heart(6.6, S_ + 2.8, 1.6), heart(-6.6, S_ + 2.8, 1.6)]
-    return ridge("bell tower", body, ink, scales(-14.5, 14.5, S_ + 21.6, S_ + 33, 4.2, 2.8))
+    snow_ = drift(10.5)
+    posts = [tube([(x, -14), (x, S_ + 25)], 3.4, 3.6, 1.5, 1.7) for x in (-10.2, 10.2)]
+    beam, gable_ = R(-13.0, S_ + 23.6, 13.0, S_ + 26.6, 0.6), P((-14.6, S_ + 26), (14.6, S_ + 26), (0, S_ + 36.4))
+    top = U(sym(U(*[C(14.6 - 14.6 * t, S_ + 26.5 + 10.4 * t, r) for t, r in ((0.10, 1.9), (0.36, 2.2), (0.62, 2.0), (0.86, 2.3))])), C(0, S_ + 36.8, 2.5))
+    chime = U(R(-1.3, S_ + 20, 1.3, S_ + 24), C(0, S_ + 13.6, 1.5),
+              blob((-1.9, S_ + 21.4), (1.9, S_ + 21.4), (3.1, S_ + 18.8), (4.1, S_ + 16.2), (4.7, S_ + 14.9), (3.9, S_ + 14.2), (-3.9, S_ + 14.2), (-4.7, S_ + 14.9), (-4.1, S_ + 16.2), (-3.1, S_ + 18.8)))
+    b, bi = bow(0, S_ + 21.4, 3.3)
+    ink = [gable_.difference(U(top.buffer(0.45), beam.buffer(0.35)))] + bi + edge(b, chime, 0.45) + [C(0, S_ + 13.4, 0.9), ln([(-3.8, S_ + 15.5), (3.8, S_ + 15.5)], 0.5)]
+    ink += [C(x, S_ + 25.1, 0.55) for x in (-11.2, -8.4, -5.6, -2.8, 0, 2.8, 5.6, 8.4, 11.2)] + edge(snow_, U(posts[0][0], posts[1][0]))
+    ink += [g for _, st in posts for g in st if g.centroid.y > 1.5 and g.centroid.y < S_ + 22.6]
+    return ridge("bell cote", U(snow_, posts[0][0], posts[1][0], beam, gable_, top, chime, b), ink)
 
 
 @deco
 def doves():
-    bird = U(E(7.6, S_ + 10.6, 5.4, 3.5, -14), C(3.2, S_ + 13.6, 2.6), P((11, S_ + 11.6), (17, S_ + 15.6), (16.2, S_ + 10.2), (12.5, S_ + 8.6)),
-             P((1.0, S_ + 14.4), (-0.3, S_ + 13.6), (1.0, S_ + 12.8)))
-    snow = U(*[C(x, S_ + 6.6, r) for x, r in ((-9, 2.4), (-3, 2.0), (3, 2.0), (9, 2.4))])
-    body = U(R(-13, -30, 13, S_ + 6.5), snow, bird, flip(bird), heart(0, S_ + 18.4, 5.6))             # the heart rests on both their heads
-    half = [loop(leaf(5.0, S_ + 11.4, 6.4, 3.0, -16), 0.5), C(2.7, S_ + 14.2, 0.45), ln([(13, S_ + 11.4), (15.6, S_ + 13.4)], 0.45), ln([(13.2, S_ + 10.4), (15.4, S_ + 11.2)], 0.45)]
-    return ridge("two doves", body, half + [flip(g) for g in half] + [heart(0, S_ + 19.3, 2.6)])
+    snow_ = U(bank(12.6, S_ + 5.6), snowcap(-12.0, 12.0, S_ + 5.4, 1.9, 6))
+    plump, head = E(8.3, S_ + 11.6, 5.6, 3.8, 14), C(3.9, S_ + 15.4, 2.9)
+    tail = blob((11.6, S_ + 13.6), (15.2, S_ + 17.8), (17.5, S_ + 17.0), (17.0, S_ + 12.8), (13.6, S_ + 10.2))
+    bird = U(plump, head, tail)
+    berries = U(C(-1.5, S_ + 19.3, 1.7), C(1.5, S_ + 19.3, 1.7), C(0, S_ + 21.6, 1.7))
+    leaves = [holly_leaf(0.8, S_ + 19.4, 9.4, 2.9, 24), holly_leaf(-0.8, S_ + 19.4, 9.4, 2.9, 156)]
+    knot = C(0, S_ + 17.4, 2.7)
+    half = [loop(leaf(5.6, S_ + 12.4, 6.6, 3.1, 8), 0.5), ln(curve((7.2, S_ + 11.6), (8.6, S_ + 11.2), (10.0, S_ + 11.8)), 0.45), C(3.5, S_ + 16.2, 0.55),
+            P((1.9, S_ + 16.2), (0.15, S_ + 15.4), (1.9, S_ + 14.6)), ln([(13.4, S_ + 12.8), (16.0, S_ + 15.6)], 0.45), ln([(14.2, S_ + 11.8), (16.4, S_ + 13.4)], 0.45)]
+    half += edge(head, U(plump, knot), 0.45) + edge(snow_, plump)
+    ink = both(half) + [f for g in stack(leaves) + [ln([(2.6, S_ + 20.2), (7.6, S_ + 22.4)], 0.45), ln([(-2.6, S_ + 20.2), (-7.6, S_ + 22.4)], 0.45)]
+                        for f in polys_of(g.difference(berries.buffer(0.5))) if f.area > 0.3] + list(polys_of(berries.buffer(-0.25)))
+    return ridge("two turtle doves", U(snow_, sym(bird), knot, soft(U(*leaves), 0.35), berries), ink)
 
 
 @deco
 def roof_bow():
-    ribbon = blob((2.5, S_ + 8), (8, S_ + 14.5), (15.5, S_ + 15), (18, S_ + 9.5), (15, S_ + 4.5), (8, S_ + 4))
-    tail = P((2, ROOF_OUT + 3.6), (19.5, ROOF_OUT - 13.9), (19.5, -40), (2, -40)).difference(P((19.8, ROOF_OUT - 13.2), (19.8, ROOF_OUT - 19.8), (16.6, ROOF_OUT - 13.6)))
-    body = U(R(-4.6, -40, 4.6, S_ + 8), R(-4.6, S_ + 2, 4.6, S_ + 11.5, 1.6), ribbon, flip(ribbon), tail, flip(tail))
-    half = [loop(ribbon.buffer(-1.9), 0.5), ln([(5.6, ROOF_OUT - 2.5), (15.6, ROOF_OUT - 12.5)], 0.5), ln([(2.2, S_ + 5.4), (3.0, S_ + 9.8)], 0.5)]
-    return ridge("big bow", body, half + [flip(g) for g in half])
+    ribbon = blob((2.5, S_ + 8), (8, S_ + 15), (15.5, S_ + 15.8), (18.4, S_ + 10), (15, S_ + 4.6), (8, S_ + 3.6))
+    off = lambda x, d: (x + C45 * d, ROOF_OUT - x + C45 * d)           # d straight up off the right-hand slope, above the point x across it
+    tail = ln([off(1.0, 3.35), off(14.6, 3.35)], 5.7)                  # each tail lies down the roof and ends round, so it meets the roof without a point
+    knot = R(-4.6, S_ + 1.6, 4.6, S_ + 11.6, 1.8)
+    half = [loop(ribbon.buffer(-2.0), 0.5), ln([off(5.6, 3.35), off(11.6, 3.35)], 0.5), Polygon([off(15.9, 4.75), off(15.9, 1.95), off(13.4, 3.35)]),
+            ln([(1.9, S_ + 3.6), (2.6, S_ + 9.8)], 0.5), ln(curve((4.9, S_ + 9.4), (6.4, S_ + 9.9), (7.6, S_ + 9.6)), 0.5)]
+    return ridge("big bow", U(drift(3.0), R(-4.6, -40, 4.6, S_ + 8), knot, sym(ribbon), sym(tail)), both(half))
 
 
 @deco
 def moon():
-    crescent = soft(C(-1, S_ + 18.5, 11.5).difference(C(4, S_ + 21.5, 9.6)), 0.6)
-    body = U(P((-5.5, -30), (5.5, -30), (5.5, S_ + 4.6), (3, S_ + 8), (-3, S_ + 8), (-5.5, S_ + 4.6)), crescent, ln([(-1.7, S_ + 28.4), (1.9, S_ + 21.8)], 2.4),
-             star(1.9, S_ + 21.8, 5.0, 2.3, rot=154.0))
-    ink = [ln(arc(-6.6, S_ + 21.6, 1.6, 1.0, math.pi, math.tau, 8), 0.5), ln(arc(-5.6, S_ + 16.2, 2.6, 1.8, math.radians(215), math.radians(330), 8), 0.5), C(-8.6, S_ + 17.6, 0.7),
-           C(1.9, S_ + 21.8, 0.9)]
-    return ridge("moon and star", body, ink)
+    snow_, disc = drift(), C(0, S_ + 17.4, 11.6)
+    k = 1.38
+    sleigh_ = [blob((-8.9, 1.9), (-7.9, -1.3), (-3.9, -1.3), (-2.9, 0.4), (-3.9, 0.3), (-4.7, -0.1), (-6.7, 0.3), (-7.6, 2.1)),
+               ln([(-8.8, -2.5), (-3.6, -2.5)], 0.42), ln(arc(-3.6, -1.75, 0.75, 0.75, -math.pi / 2, math.pi / 3, 6), 0.42), ln([(-7.6, -1.3), (-7.6, -2.5)], 0.38), ln([(-4.8, -1.3), (-4.8, -2.5)], 0.38),
+               C(-5.7, 1.6, 0.95), E(-5.7, 0.5, 1.15, 1.0), P((-6.5, 2.2), (-4.9, 2.2), (-6.4, 3.6)), C(-6.6, 3.7, 0.42), C(-7.5, 1.5, 1.25),
+               ln([(-4.8, 1.0), (-1.9, 1.3), (1.7, 1.5)], 0.3)]
+    deer = [E(0.3, 0.6, 2.05, 0.85), ln([(1.9, 0.9), (2.7, 2.2)], 0.95), E(3.25, 2.5, 0.95, 0.6, 10), C(-1.75, 1.05, 0.42),
+            ln([(2.8, 2.9), (2.4, 4.1)], 0.38), ln([(2.6, 3.5), (3.25, 3.95)], 0.38), ln([(2.35, 3.4), (1.8, 3.8)], 0.38),
+            ln([(1.7, 0.2), (3.1, -1.1)], 0.45), ln([(1.3, 0.0), (2.0, -1.6)], 0.45), ln([(-1.1, 0.2), (-2.5, -1.1)], 0.45), ln([(-0.7, 0.0), (-1.4, -1.6)], 0.45)]
+    place = lambda g: affinity.translate(affinity.rotate(affinity.scale(g, k, k, origin=(0, 0)), 15, origin=(0, 0)), 3.0, S_ + 19.0)
+    return ridge("Santa's sleigh across the moon", U(snow_, disc), [place(g) for g in sleigh_ + deer] + edge(snow_, disc))
 
 
 @deco
 def ho_ho_ho():
-    plaque = R(-18.5, S_ + 5.5, 18.5, S_ + 17, 1.6)
-    snow = U(*[C(x, S_ + 17.2, r) for x, r in ((-14, 2.2), (-9, 2.8), (-3.5, 2.5), (2, 3.0), (8, 2.6), (13.5, 2.3))])
-    return ridge("HO HO HO banner", U(R(-6.5, -30, 6.5, S_ + 7), plaque, snow), [text("HO HO HO", 4.2, 0, S_ + 11.2), loop(plaque.buffer(-1.1), 0.45)])
+    snow_, neck = drift(), R(-5.0, S_ + 4, 5.0, S_ + 10)
+    plaque = R(-18.5, S_ + 8.5, 18.5, S_ + 20.5, 1.6)
+    top = snowcap(-17.4, 17.4, S_ + 20.3, 2.1, 7)
+    ice = U(icicles(-17.0, -7.4, S_ + 8.9, (3.0, 4.4, 2.6)), icicles(7.4, 17.0, S_ + 8.9, (2.6, 4.6, 3.0)))
+    ink = [text("HO HO HO", 4.3, 0, S_ + 14.4), loop(plaque.buffer(-1.1), 0.45)] + edge(snow_, neck)
+    return ridge("HO HO HO banner", U(snow_, neck, plaque, top, ice), ink)
 
 
 @deco
-def owl():
-    tufts = U(P((-6.4, S_ + 23.2), (-5.4, S_ + 29.4), (-1.4, S_ + 25.6)), P((6.4, S_ + 23.2), (5.4, S_ + 29.4), (1.4, S_ + 25.6)))
-    snow = U(*[C(x, S_ + 5.4, r) for x, r in ((-8, 2.2), (-3, 1.8), (3, 1.8), (8, 2.2))])
-    body = U(R(-10, -30, 10, S_ + 5.5), snow, soft(U(E(0, S_ + 12.6, 7.4, 8.6), E(0, S_ + 21.4, 6.9, 5.4), tufts), 0.5))
-    ink = [loop(C(-2.9, S_ + 21.8, 2.3), 0.5), loop(C(2.9, S_ + 21.8, 2.3), 0.5), C(-2.9, S_ + 21.8, 0.9), C(2.9, S_ + 21.8, 0.9), P((-1.1, S_ + 20.3), (1.1, S_ + 20.3), (0, S_ + 18.4)),
-           ln(curve((-6.6, S_ + 16.4), (-5.0, S_ + 11.6), (-5.8, S_ + 7.6)), 0.5), ln(curve((6.6, S_ + 16.4), (5.0, S_ + 11.6), (5.8, S_ + 7.6)), 0.5)]
-    for z, xs in ((S_ + 15.4, (-1.8, 1.8)), (S_ + 12.6, (-3.2, 0, 3.2)), (S_ + 9.8, (-1.8, 1.8))):
-        ink += [ln(arc(x, z + 1.0, 1.3, 1.3, math.radians(200), math.radians(340), 6), 0.45) for x in xs]
-    return ridge("owl", body, ink)
+def rudolph():
+    snow_, neck = drift(), R(-4.4, S_ + 3, 4.4, S_ + 12)
+    skull, muzzle = E(0, S_ + 18.6, 6.4, 6.6), E(0, S_ + 13.4, 4.9, 3.9)
+    ears = sym(E(8.3, S_ + 20.4, 3.4, 1.8, 24))
+    antler = U(ln(curve((3.2, S_ + 23.6), (5.4, S_ + 27.6), (8.8, S_ + 30.4), (9.6, S_ + 34.0)), 2.5), ln([(5.2, S_ + 27.2), (3.4, S_ + 31.6)], 2.3), ln([(8.2, S_ + 30.0), (12.2, S_ + 30.6)], 2.3))
+    nose = C(0, S_ + 13.2, 2.5)
+    ink = [nose.difference(C(-0.85, S_ + 14.1, 0.62)), C(-2.7, S_ + 19.8, 0.85), C(2.7, S_ + 19.8, 0.85)] + both([loop(E(8.5, S_ + 20.5, 1.9, 0.75, 24), 0.4)])
+    ink += both([ln(arc(2.7, S_ + 20.9, 1.5, 1.0, math.radians(25), math.radians(155), 6), 0.45)]) + edge(U(skull, muzzle), U(neck, snow_))
+    ink += [R(-4.6, S_ + 6.6, 4.6, S_ + 8.2).difference(C(0, S_ + 6.3, 2.0)), loop(C(0, S_ + 5.9, 1.25), 0.45), C(0, S_ + 5.6, 0.5)]      # a collar and its bell
+    return ridge("Rudolph", U(snow_, neck, soft(U(skull, muzzle, ears, sym(antler)), 0.4)), ink)
 
 
 # ------------------------------------------------------------------ decorations: hanging from the rail ends
+STALK = R(-4.6, -12.5, 4.6, -7.0)                                      # joins a hanging ornament to its tab
+BELOW = box(-60, -60, 60, LOOP_BOT - 0.7)                              # engraving keeps below the tab
+
+
 @deco
 def wreath():
-    z = -18.5
-    ringed = U(C(0, z, 11.0), *[C(10.2 * math.cos(i * math.tau / 14), z + 10.2 * math.sin(i * math.tau / 14), 2.7) for i in range(14)])
-    b, bi = bow(0, z - 10.2, 5.0)
+    z = -20.6
+    ringed = U(C(0, z, 9.6), *[C(9.5 * math.cos(i * math.tau / 16), z + 9.5 * math.sin(i * math.tau / 16), 2.1) for i in range(16)])
+    b, bi = bow(0, z - 8.7, 4.4)
     ink = []
-    for i in range(14):
-        a = i * math.tau / 14 + 0.22
-        x, y = 8.7 * math.cos(a), z + 8.7 * math.sin(a)
-        ink.append(loop(leaf(x, y, 4.4, 2.2, math.degrees(a) + (55 if i % 2 else 125)), 0.45))
-        if i % 3 == 0:
-            ink += [C(x - 0.9, y, 0.75), C(x + 0.9, y, 0.75)]
-    ink = [g for g in ink if not g.intersects(b.buffer(0.5)) and g.centroid.y < LOOP_BOT - 1.0]
-    return hang("wreath", U(ringed, b), ink + bi, holes=[C(0, z, 6.2)])
+    for i in range(10):                                                # sprays of two leaves and a berry, all lying the same way round the ring
+        a = math.radians(36 * i + 108)
+        x, y, way = 8.3 * math.cos(a), z + 8.3 * math.sin(a), math.degrees(a) - 90
+        spray = [loop(leaf(x, y, 4.6, 2.1, way + 29), 0.42), loop(leaf(x, y, 4.6, 2.1, way - 29), 0.42), C(x, y, 0.78)]
+        if not U(*spray).intersects(b.buffer(0.5)):
+            ink += spray
+    return hang("wreath", U(ringed, b, STALK), ink + bi + edge(b, ringed, 0.45), holes=[C(0, z, 5.0)])
 
 
 @deco
 def hanging_star():
-    return hang("star", star(0, -13.4, 15, 6.6), [loop(star(0, -13.6, 10.2, 4.5), 0.6), C(0, -13.8, 1.4)])
+    cz, big, small = -13.4, 15.4, 6.8
+    at = lambda r, deg: (r * math.cos(math.radians(deg)), cz + r * math.sin(math.radians(deg)))
+    body, ink = soft(star(0, cz, big, small), 1.05), []
+    for i in range(5):                                                 # one side of every point in shade, so the star looks folded
+        shade = Polygon([(0, cz), at(big, 90 + 72 * i), at(small, 126 + 72 * i)]).buffer(-0.3).intersection(body.buffer(-0.9)).intersection(BELOW)
+        ink += [f for f in polys_of(shade) if f.area > 0.5]
+    return hang("folded star", body, ink)
 
 
 @deco
 def snowflake():
-    z, arms, ink = -20.5, [], []
+    z, reach, arms, ink = -20.8, 12.4, [], []
     for k in range(6):
         a = math.pi / 2 + k * math.pi / 3
-        ux, uy = math.cos(a), math.sin(a)
-        arms.append(ln([(0, z), (12.2 * ux, z + 12.2 * uy)], 3.2))
-        for f, length in ((0.56, 4.6), (0.8, 3.2)):
+        at = lambda r, a=a: (r * math.cos(a), z + r * math.sin(a))
+        arms.append(ln([(0, z), at(reach)], 3.3))
+        ink.append(ln([at(4.4), at(reach - 0.2)], 0.5))
+        for f, length in ((0.55, 4.8), (0.8, 3.3)):
             for sgn in (-1, 1):
-                b = a + sgn * math.pi / 3
-                arms.append(ln([(12.2 * f * ux, z + 12.2 * f * uy), (12.2 * f * ux + length * math.cos(b), z + 12.2 * f * uy + length * math.sin(b))], 2.6))
-        ink.append(ln([(2.4 * ux, z + 2.4 * uy), (10.8 * ux, z + 10.8 * uy)], 0.5))
-    hexa = Polygon([(5.4 * math.cos(i * math.pi / 3), z + 5.4 * math.sin(i * math.pi / 3)) for i in range(6)])
+                b, p = a + sgn * math.pi / 3, at(reach * f)
+                arms.append(ln([p, (p[0] + length * math.cos(b), p[1] + length * math.sin(b))], 2.7))
+                ink.append(ln([p, (p[0] + (length - 0.3) * math.cos(b), p[1] + (length - 0.3) * math.sin(b))], 0.45))
+    hexa = Polygon([(5.6 * math.cos(i * math.pi / 3), z + 5.6 * math.sin(i * math.pi / 3)) for i in range(6)])
     top = EYE_W / 2 + 3.0                                              # the gusset under the tab starts just inside the tab's own width
-    body = U(hexa, P((-top, LOOP_BOT + 0.8), (top, LOOP_BOT + 0.8), (1.6, -13), (-1.6, -13)), ln([(0, z), (0, -6)], 3.2), *arms)
-    return hang("snowflake", body, ink + [loop(hexa.buffer(-1.7), 0.5)])
+    body = U(hexa, P((-top, LOOP_BOT + 0.8), (top, LOOP_BOT + 0.8), (1.6, -13), (-1.6, -13)), ln([(0, z), (0, -6)], 3.3), *arms)
+    ink = [f for g in ink for f in polys_of(g.intersection(BELOW)) if f.area > 0.3] + [star(0, z, 3.7, 1.9, 6), loop(hexa.buffer(-0.9), 0.45)]
+    return hang("snowflake", body, ink)
 
 
 @deco
-def hanging_heart():
-    z = -15.8
-    icing = heart(0, z - 0.3, 9.4)
-    dots = [C(x, y, 0.6) for x, y in (icing.exterior.interpolate(i / 22, normalized=True).coords[0] for i in range(22)) if y < LOOP_BOT - 1.2]
-    return hang("heart", U(heart(0, z, 12.2), R(-4.8, -13.5, 4.8, -7)), dots + [loop(heart(0, z - 0.9, 6.0), 0.55), heart(0, z - 1.0, 2.6)])
+def holly_sprig():
+    spread = ((0.0, -11.4, 21.4, 5.3, -90), (-1.8, -10.8, 19.6, 5.0, -143), (1.8, -10.8, 19.6, 5.0, -37))
+    berries = [C(-2.7, -11.8, 2.6), C(2.7, -11.8, 2.6), C(0, -15.6, 2.6)]
+    leaves, veins = [], []
+    for x, y, length, width, a in spread:
+        c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
+        at = lambda u, v: (x + u * c - v * s, y + u * s + v * c)       # u along the leaf, v across it
+        leaves.append(U(holly_leaf(x, y, length, width, a).intersection(C(x, y, length - 1.2)), C(*at(length - 2.4, 0), 1.2)))     # the very tip is blunted
+        veins.append(ln([at(length * 0.24, 0), at(length * 0.86, 0)], 0.5))
+        for f in (0.25, 0.5, 0.75):                                    # a vein out to each prickle
+            reach = width * math.sin(math.pi * f) ** 0.6 * 0.66
+            veins += [ln([at(length * (f - 0.09), 0), at(length * f, v)], 0.42) for v in (reach, -reach)]
+    over = U(*berries).buffer(0.35)
+    ink = [f for g in stack(leaves) + veins for f in polys_of(g.difference(over).intersection(BELOW)) if f.area > 0.3]
+    ink += [g.buffer(-0.5).difference(C(g.centroid.x - 0.8, g.centroid.y + 0.8, 0.6)) for g in berries]
+    return hang("holly sprig", U(soft(U(*leaves), 0.35), STALK, *berries), ink)
 
 
 @deco
 def bell():
-    shape = blob((-3.2, -7.2), (3.2, -7.2), (5.4, -10.5), (6.8, -17), (8.2, -22.5), (12, -26.8), (11, -28.6), (-11, -28.6), (-12, -26.8), (-8.2, -22.5), (-6.8, -17), (-5.4, -10.5))
-    ink = [R(-12.5, -28.3, 12.5, -26.6), ln([(-8.0, -23.8), (8.0, -23.8)], 0.55), loop(leaf(0, -12.8, 5.6, 2.8, 200), 0.45), loop(leaf(0, -12.8, 5.6, 2.8, -20), 0.45),
-           C(-0.9, -12.0, 0.8), C(0.9, -12.0, 0.8), C(0, -13.6, 0.8), ln(curve((-4.6, -17), (-5.4, -20.4), (-7.0, -22.8)), 0.5), C(0, -30.2, 1.6)]
-    return hang("bell", U(shape, C(0, -30.2, 2.5)), ink)
+    shape = blob((-3.0, -8.6), (3.0, -8.6), (5.6, -11.5), (7.2, -17.5), (8.5, -22.6), (10.5, -25.6), (11.5, -27.5), (10.0, -28.8), (0, -28.9),
+                 (-10.0, -28.8), (-11.5, -27.5), (-10.5, -25.6), (-8.5, -22.6), (-7.2, -17.5), (-5.6, -11.5))
+    ink = [shape.intersection(box(-13, -30, 13, -26.6)), C(0, -30.9, 1.6), ln([(-9.2, -24.9), (9.2, -24.9)], 0.5), scallops((-6.4, -20.0), (6.4, -20.0), 4, 1.0)]
+    ink += [C(x, -20.0, 0.6) for x in (-6.4, -3.2, 0, 3.2, 6.4)] + sprig(0, -14.2, 1.0)
+    return hang("bell", U(shape, C(0, -30.7, 2.6), STALK), ink)
 
 
 @deco
 def peppermint():
-    z, ink = -18.3, [C(0, -18.3, 1.3)]
-    for k in range(6):
-        a = k * math.pi / 3
-        rr = [1.9 + (10.0 - 1.9) * i / 10 for i in range(11)]
-        edge = lambda off: [(r * math.cos(a + off + 0.9 * r / 10.0), z + r * math.sin(a + off + 0.9 * r / 10.0)) for r in rr]
-        ink.append(Polygon(edge(0) + edge(math.pi / 6)[::-1]).buffer(0))
-    twist = P((10.2, z), (16.4, z + 4.2), (16.4, z - 4.2))
-    half = [ln([(12.0, z), (15.8, z + 2.2)], 0.45), ln([(12.0, z), (15.8, z - 2.2)], 0.45), ln([(12.0, z), (15.9, z)], 0.45)]
-    return hang("peppermint", U(C(0, z, 11.3), twist, flip(twist), R(-4.4, -10.5, 4.4, -7)), ink + half + [flip(g) for g in half])
+    z = -19.4
+    twist = blob((9.4, z), (13.0, z + 3.0), (16.4, z + 4.8), (17.5, z + 3.3), (16.7, z), (17.5, z - 3.3), (16.4, z - 4.8), (13.0, z - 3.0))     # the wrapper, twisted shut at each side
+    half = [ln([(11.6, z), (16.0, z + 2.9)], 0.45), ln([(11.6, z), (16.0, z - 2.9)], 0.45), ln([(11.6, z), (15.7, z)], 0.45)]
+    ink = pinwheel(0, z, 1.8, 9.5, 6, 0.9) + [C(0, z, 1.05), loop(C(0, z, 9.5), 0.5)] + both(half)
+    return hang("peppermint", U(C(0, z, 10.6), sym(twist), STALK), ink)
 
 
 @deco
 def bauble():
-    zig = [(-11 + 2.2 * i, -19.6 if i % 2 else -22.8) for i in range(11)]
-    ink = [ln(zig, 0.6), ln([(-11, -18.0), (11, -18.0)], 0.5), ln([(-11, -24.4), (11, -24.4)], 0.5)] + [C(x, -15.2, 0.7) for x in (-6, -3, 0, 3, 6)]
-    ink += [star(x, -27.8, 1.5, 0.7) for x in (-4.4, 0, 4.4)] + [ln([(x, -10.4), (x, -8.6)], 0.4) for x in (-1.9, 0, 1.9)]
-    return hang("bauble", U(C(0, -21.2, 11.2), R(-3.6, -11.2, 3.6, -6.5)), ink)
+    z, rad = -21.9, 11.4
+
+    def band(dz, sag=1.5, inset=1.3):                                  # a line round the ball at this height, dipping in the middle so the ball looks round
+        w = math.sqrt(rad ** 2 - dz ** 2) - inset
+        return [(w * i / 10, z + dz - sag * (1 - (i / 10) ** 2)) for i in range(-10, 11)]
+
+    lace = band(-4.6)
+    ink = [ln(band(6.4), 0.5), ln(band(2.8), 0.5), ln(lace, 0.5)] + beads(band(4.6, 1.5, 2.4), 2.4, 0.6)
+    ink += [star(x, z - 0.9 - 1.5 * (1 - (x / 10.9) ** 2), 1.75, 0.8) for x in (-7.4, -3.7, 0, 3.7, 7.4)]
+    ink += [scallops(lace[i], lace[i + 4], 1, 1.0) for i in range(0, 20, 4)] + [C(x, zz, 0.6) for x, zz in ((-2.6, z - 9.0), (0, z - 9.4), (2.6, z - 9.0))]
+    ink += [R(-3.3, -10.0, 3.3, -8.6).difference(U(R(-1.4, -11, -0.9, -8), R(0.9, -11, 1.4, -8)))]
+    return hang("bauble", U(C(0, z, rad), R(-3.7, z + rad - 1.0, 3.7, -7.0)), ink)
 
 
 @deco
 def noel():
-    plaque = R(-15.5, -25.5, 15.5, -11.5, 3.2)
-    ink = [text("NOEL", 5.6, 0, -18.5), loop(plaque.buffer(-1.3), 0.5), C(-12.9, -18.5, 0.6), C(12.9, -18.5, 0.6)]
-    return hang("NOEL sign", U(plaque, R(-4.8, -12.5, 4.8, -7)), ink)
+    plaque = R(-15.5, -25.0, 15.5, -11.6, 3.0)
+    top = snowcap(-13.6, 13.6, -11.8, 1.8, 6)
+    ice = icicles(-12.4, 12.4, -24.6, (2.8, 4.4, 3.2, 5.0, 2.6, 4.6, 3.0, 4.0))
+    ink = [text("NOEL", 5.6, 0, -18.3), loop(plaque.buffer(-1.3), 0.5), star(-12.3, -18.3, 1.3, 0.6), star(12.3, -18.3, 1.3, 0.6)]
+    return hang("NOEL sign", U(plaque, top, ice, STALK), ink)
 
 
 @deco
-def mitten():
-    hand = blob((-6.6, -12), (6.6, -12), (7.4, -20), (6.6, -27.4), (3.0, -32.6), (-2.0, -33.0), (-5.8, -29.6), (-7.2, -22))
-    thumb = E(8.6, -20.4, 2.9, 4.8, -26)
-    cuff = R(-8.2, -15.2, 8.2, -9.2, 1.4)
-    flake = [ln([(2.0 + 3.6 * math.cos(a), -23.4 + 3.6 * math.sin(a)), (2.0 - 3.6 * math.cos(a), -23.4 - 3.6 * math.sin(a))], 0.55) for a in (math.pi / 2, math.pi / 6, -math.pi / 6)]
-    ink = [R(-7.8, -11.6, 7.8, -10.5), R(-7.8, -13.9, 7.8, -12.8), ln(wig((-5.4, -17.2), (5.8, -17.2), 0.6, 4), 0.55), C(2.0, -23.4, 1.0)] + flake
-    ink += [C(x, z, 0.6) for x, z in ((-3.6, -21.2), (-3.2, -27.4), (0.6, -29.8), (-4.6, -24.6))]
-    return hang("mitten", U(soft(U(hand, thumb), 0.5), cuff, R(-4.8, -10, 4.8, -7)), ink)
+def santa_face():
+    cone, flop = P((-4.7, -7.0), (4.7, -7.0), (8.6, -15.4), (-8.6, -15.4)), ln(curve((2.6, -8.9), (8.4, -8.4), (11.6, -11.2)), 4.0)
+    pom, brim, head = C(12.7, -13.7, 2.7), R(-9.8, -18.6, 9.8, -15.0, 1.7), E(0, -21.5, 8.5, 6.5)
+    beard = blob((-8.7, -20.4), (-9.2, -25.0), (-7.0, -29.6), (-3.4, -32.4), (0, -33.2), (3.4, -32.4), (7.0, -29.6), (9.2, -25.0), (8.7, -20.4))
+    curls = U(*[C(x, zz, 2.0) for x, zz in ((-8.4, -25.4), (-6.6, -28.9), (-3.6, -31.5), (0, -32.6), (3.6, -31.5), (6.6, -28.9), (8.4, -25.4))])
+    whisker = blob((0.3, -23.7), (2.6, -22.9), (5.6, -23.3), (7.5, -24.9), (5.0, -25.7), (2.4, -25.4), (0.4, -24.7))
+    ink = [U(cone, flop).difference(U(brim.buffer(0.4), pom.buffer(0.45))).intersection(BELOW), C(-3.1, -20.6, 0.85), C(3.1, -20.6, 0.85), loop(C(0, -22.6, 1.45), 0.5),
+           C(0, -25.7, 1.35).intersection(box(-2, -28, 2, -25.9)), scallops((-6.0, -28.2), (6.0, -28.2), 4, 0.9), scallops((-3.4, -30.9), (3.4, -30.9), 2, 0.9)]
+    ink += both([loop(whisker, 0.5)]) + edge(brim, head)
+    return hang("Santa's face", U(cone, flop, pom, brim, head, beard, curls), ink)
 
 
 @deco
 def crossed_canes():
     line = [(-8.5, -33.4), (5.2, -14.2)] + arc(9.25, -17.1, 5.0, 5.0, math.radians(144.4), math.radians(-48), 14)[1:]
-    cane, stripes = tube(line, 4.4, 3.2, 1.4, 1.5)
-    b, bi = bow(0, -21.6, 4.4)
-    under = [f for g in stripes for f in polys_of(flip(g).difference(cane.buffer(0.7))) if f.area > 1.0]        # the left-hand cane lies behind the other
-    ink = [f for g in stripes + under for f in polys_of(g.difference(b.buffer(0.8))) if f.area > 1.0 and f.centroid.y < -11.5] + bi
+    cane, stripes = tube(line, 4.4, 3.4, 1.4, 1.5, 0.5)
+    b, bi = bow(0, -21.6, 4.6)
+    under = [f for g in stripes for f in polys_of(flip(g).difference(cane.buffer(0.7))) if f.area > 0.6]        # the left-hand cane lies behind the other
+    ink = [f for g in stripes + under for f in polys_of(g.difference(b.buffer(0.8))) if f.area > 0.6 and f.centroid.y < -11.5] + bi
     return hang("crossed candy canes", U(cane, flip(cane), b, R(-4.8, -18.5, 4.8, -7)), ink)
 
 
 # ------------------------------------------------------------------ decorations: hooked on the side walls
 # Each bracket is cut once for each wall, turned over for the left one so its engraving still faces the front.
+def scroll(reach, brace=10.5):
+    """The arm every wall bracket hangs things from: a rail out from the wall with a knob on its end, and a curved brace under it."""
+    return U(R(0, 22.6, reach, 25.6), C(reach + 0.1, 24.1, 2.3), ln(arc(brace + 2.0, 22.0 - brace, brace, brace, math.pi, math.pi / 2, 12), 2.6))
+
+
 @deco
 def lantern_arm():
     def make(side):
-        glass = P((14.2, 18.4), (20.4, 18.4), (19.6, 9.6), (15.0, 9.6))
-        cap = P((13.2, 18.2), (21.4, 18.2), (19.0, 21.0), (15.6, 21.0))
-        body = U(R(0, 22.6, 19.5, 25.6), C(19.6, 24.1, 2.3), ln(arc(12.5, 11.5, 10.5, 10.5, math.pi, math.pi / 2, 12), 2.6), R(16.2, 19.8, 18.4, 23), cap, glass,
-                 R(14.4, 8.2, 20.2, 9.8, 0.4), C(17.3, 7.4, 1.4))
-        ink = [cap.buffer(-0.5), loop(glass.buffer(-1.0), 0.5), blob((17.3, 16.4), (18.5, 13.8), (17.3, 11.8), (16.1, 13.8)), ln([(1.4, 24.1), (15, 24.1)], 0.5)]
-        return wall("lantern arm", body, ink, side=side)
+        arm, snow = scroll(19.5), snowcap(4.0, 10.6, 25.4, 1.3, 2)
+        leaves = [holly_leaf(17.5, 26.0, 7.2, 2.4, 166), holly_leaf(18.5, 26.0, 7.2, 2.4, 18)]
+        berries = U(C(17.0, 26.4, 1.15), C(19.0, 26.4, 1.15), C(18.0, 28.0, 1.15))
+        glass = P((14.2, 18.4), (20.4, 18.4), (19.6, 10.0), (15.0, 10.0))
+        cap = P((13.6, 18.2), (21.0, 18.2), (21.0, 19.0), (19.0, 21.0), (15.6, 21.0), (13.6, 19.0))
+        foot = U(R(14.2, 7.8, 20.4, 10.2, 0.6), C(17.3, 7.2, 1.5))
+        ink = [cap.buffer(-0.45), loop(glass.buffer(-1.0), 0.5), blob((17.3, 16.6), (18.5, 14.0), (17.3, 12.0), (16.1, 14.0)), ln([(1.4, 24.1), (6.2, 24.1)], 0.5)]
+        ink += edge(snow, arm, 0.45) + [ln([(14.9, 9.0), (19.7, 9.0)], 0.45)]
+        ribs = [ln([(15.6, 26.5), (12.2, 27.3)], 0.42), ln([(20.4, 26.6), (23.8, 27.7)], 0.42)]
+        ink += ribs + list(polys_of(berries))
+        return wall("lantern arm", U(arm, snow, soft(U(*leaves), 0.3), berries, R(16.2, 19.8, 18.4, 23), cap, glass, foot), ink, side=side)
     return [make(1), make(-1)]
 
 
 @deco
 def stockings():
     def make(side):
-        shapes, ink = [R(0, 22.8, 21.5, 25.6), C(22, 24.2, 2.3)], []
-        for i, x in enumerate((9.5, 19.0)):
-            foot = E(x + 1.5, 10.2, 3.9, 2.5)
-            shapes += [R(x - 2.9, 18.6, x + 2.9, 22.9, 0.7), R(x - 2.3, 10.5, x + 2.3, 19), foot]
-            ink += [foot.intersection(box(x + 2.4, 0, 99, 99)), C(x - 1.0, 10.1, 1.2)]
-            ink += [R(x - 2.3, z, x + 2.3, z + 1.1) for z in (15.6, 13.2)] if i == 0 else [C(x + dx, z, 0.6) for dx, z in ((-0.9, 16.6), (0.9, 14.8), (-0.8, 13.0))]
+        rail = U(R(0, 22.8, 24.4, 25.6), C(24.9, 24.2, 2.3))
+        shapes, ink = [rail], [ln([(1.4, 24.2), (22.6, 24.2)], 0.5)]
+        for i, x in enumerate((10.2, 20.6)):
+            leg, foot, cuff = R(x - 2.4, 10.6, x + 2.4, 19), E(x + 1.7, 10.0, 4.0, 2.6), R(x - 3.0, 18.2, x + 3.0, 22.9, 0.9)
+            shapes += [cuff, leg, foot]
+            ink += [foot.intersection(box(x + 3.0, 0, 99, 99)), C(x - 1.1, 9.9, 1.25)] + edge(cuff, leg, 0.45)
+            if i == 0:
+                ink += [R(x - 2.4, z, x + 2.4, z + 1.2) for z in (15.4, 12.9)]
+            else:
+                ink += [star(x, 15.6, 1.5, 0.68), C(x - 1.2, 12.8, 0.55), C(x + 1.2, 12.8, 0.55), C(x, 17.9, 0.0)]
+        ink = [g for g in ink if not g.is_empty]
         return wall("stockings", U(*shapes), ink, side=side)
     return [make(1), make(-1)]
 
 
 @deco
-def robin():
+def cardinal():
     def make(side):
-        d = 1.6
-        breast = E(19 + d, 31.6, 5.2, 3.9, 12)
-        bird = U(breast, C(22.6 + d, 34.6, 2.8), P((25 + d, 35.2), (27.6 + d, 34.4), (25 + d, 33.6)), P((15.2 + d, 32.6), (12.7 + d, 34.6), (12.9 + d, 31.2), (15 + d, 30.2)),
-                 R(18 + d, 26.6, 20.6 + d, 29))
-        leaves = U(leaf(8, 21.9, 7.6, 3.6, 235), leaf(8.6, 21.9, 7.6, 3.6, 300))
-        body = U(P((0, 19.5), (0, 23.5), (26.6, 28.5), (27.8, 26.5)), bird, leaves, C(8.3, 21.0, 1.6))
-        ink = [breast.intersection(E(21.6 + d, 30.4, 3.2, 2.7)), C(23.3 + d, 35.1, 0.5), ln(curve((15.6 + d, 32.4), (18.8 + d, 30.6), (21.2 + d, 31.6)), 0.5),
-               ln([(8, 21.4), (5.2, 17.4)], 0.45), ln([(8.8, 21.4), (11.4, 17.0)], 0.45), C(7.6, 21.6, 0.75), C(9.2, 21.6, 0.75), ln([(4, 21.6), (12, 23.2)], 0.45),
-               ln([(14, 24.8), (23, 26.6)], 0.45)]
-        return wall("robin on a branch", body, ink, side=side)
+        branch = P((0, 19.5), (0, 23.5), (27.4, 28.7), (28.6, 26.5))
+        snow = U(*[C(x, 23.4 + 0.19 * x, r) for x, r in ((10.8, 1.5), (13.2, 1.8), (15.6, 1.5), (26.2, 1.6))])
+        plump, head = E(21.6, 32.1, 5.2, 3.9, 14), C(25.4, 35.4, 2.9)
+        crest = U(P((23.4, 36.6), (27.0, 37.4), (24.6, 38.6)), C(23.3, 40.2, 1.3)).convex_hull
+        beak = U(P((27.4, 36.7), (27.4, 34.1), (28.2, 35.4)), C(29.0, 35.3, 1.05)).convex_hull
+        tail = ln([(19.2, 31.4), (14.8, 24.8)], 3.4)                    # down behind the branch, where the eave cannot catch it on the way in
+        leaves = [holly_leaf(8.0, 21.4, 8.2, 2.7, 238), holly_leaf(8.8, 21.4, 8.2, 2.7, 302)]
+        berries = U(C(7.4, 21.9, 1.15), C(9.4, 22.2, 1.15), C(8.4, 20.3, 1.15))
+        bird = soft(U(plump, head, crest, beak, tail, R(20.4, 27.0, 22.6, 29.4)), 0.35)
+        ink = [C(27.5, 35.2, 1.35).intersection(head.buffer(-0.2)), C(25.5, 36.1, 0.5), loop(leaf(18.6, 32.4, 6.0, 2.8, 12), 0.45), ln(curve((20.2, 32.0), (21.6, 32.0), (22.8, 32.6)), 0.42),
+               ln([(18.3, 29.2), (16.6, 26.7)], 0.42), ln([(17.2, 29.6), (15.4, 26.9)], 0.42), ln([(4.6, 21.6), (6.2, 21.9)], 0.45), ln([(11.6, 22.9), (19.4, 24.4)], 0.45)]
+        ink += [f for g in stack(leaves) + [ln([(7.2, 20.0), (4.6, 15.8)], 0.42), ln([(9.6, 20.0), (12.0, 15.6)], 0.42)] for f in polys_of(g.difference(berries.buffer(0.45))) if f.area > 0.3]
+        ink += list(polys_of(berries)) + edge(snow, branch, 0.45)
+        return wall("cardinal on a holly branch", U(branch, snow, bird, soft(U(*leaves), 0.3), berries), ink, side=side)
     return [make(1), make(-1)]
 
 
 @deco
 def shop_sign():
     def make(side):
-        board = R(7, 8, 25.5, 20.2, 1.2)
-        body = U(R(0, 22.6, 26, 25.4), C(26.2, 24, 2.3), P((4.2, 22.8), (7.4, 22.8), (4.2, 19.6)), R(9.4, 19.6, 11.6, 23), R(21, 19.6, 23.2, 23), board)
-        ink = [loop(board.buffer(-1.0), 0.45)] + [Polygon(arc(16.25 + dx, 10.4, 1.1, 1.5, 0, math.pi)) for dx in (-4, 0, 4)]
-        word = "CANDY" if side > 0 else "COCOA"
-        p = wall("%s shop sign" % word, body, ink, side=side)
-        p.engrave += polys_of(text(word, 2.8, side * 16.25, 15.6))     # lettering is never mirrored
+        board = U(R(7, 8.6, 25.6, 20.2, 1.2), *[C(x, 8.6, 1.55) for x in (9.3, 11.63, 13.96, 16.3, 18.63, 20.96, 23.3)])
+        _, stripes = tube([(0.5, 24.0), (26.0, 24.0)], 2.8, 3.4, 1.4, 1.4)
+        arm = U(R(0, 22.6, 26, 25.4), C(26.2, 24, 2.3), P((4.2, 22.8), (7.6, 22.8), (4.2, 19.4)))
+        ink = [loop(R(8.1, 9.9, 24.5, 19.1, 0.7), 0.45)] + [g for g in stripes if 5.0 < g.centroid.x < 24.6] + [C(x, 8.2, 0.5) for x in (9.3, 13.96, 18.63, 23.3)]
+        word = "TOYS" if side > 0 else "CANDY"
+        p = wall("%s shop sign" % word, U(arm, R(9.4, 19.6, 11.6, 23), R(21, 19.6, 23.2, 23), board), ink, side=side)
+        p.engrave += polys_of(text(word, 3.9 if side > 0 else 2.9, side * 16.3, 14.5))   # lettering is never mirrored
         return p
     return [make(1), make(-1)]
 
 
 @deco
-def bird_house():
+def jingle_bells():
     def make(side):
-        house = P((13.2, 8.6), (21.8, 8.6), (21.8, 16.8), (17.5, 21.0), (13.2, 16.8))
-        eaves = P((11.8, 15.0), (17.5, 20.4), (23.2, 15.0), (23.2, 16.8), (17.5, 22.2), (11.8, 16.8))
-        hole = C(17.5, 13.3, 1.9)
-        body = U(R(0, 22.6, 19.5, 25.6), C(19.6, 24.1, 2.3), ln(arc(12.5, 11.5, 10.5, 10.5, math.pi, math.pi / 2, 12), 2.6), R(16.4, 20.6, 18.6, 23), house, eaves,
-                 R(12.2, 7.2, 22.8, 9.0, 0.6))
-        ink = [eaves.buffer(-0.45), loop(hole.buffer(0.95), 0.45), C(17.5, 10.2, 0.6), ln([(1.4, 24.1), (15, 24.1)], 0.5)]
-        return wall("birdhouse", body, ink, holes=[hole], side=side)
+        arm = scroll(23.0)
+        b, bi = bow(18.6, 19.4, 4.2)
+        ink = [ln([(1.4, 24.1), (12.0, 24.1)], 0.5)] + bi
+        shapes = [arm, b, R(17.5, 19.6, 19.7, 23.0)]
+        for x, z in ((15.3, 9.6), (22.3, 7.6)):
+            ball, strap = C(x, z, 3.9), ln([(18.6, 18.6), (x, z + 3.0)], 2.4)
+            shapes += [ball, strap, R(x - 1.3, z + 3.2, x + 1.3, z + 5.0, 0.4)]
+            ink += [ln([(x - 2.4, z - 0.7), (x + 2.4, z - 0.7)], 0.6), C(x - 2.4, z - 0.7, 0.8), C(x + 2.4, z - 0.7, 0.8), ln([(x, z - 0.7), (x, z - 2.9)], 0.6),
+                    ln(arc(x, z, 2.7, 2.7, math.radians(105), math.radians(160), 5), 0.45)] + edge(ball, strap, 0.45) + edge(b, strap, 0.45)
+        return wall("jingle bells", U(*shapes), ink, side=side)
     return [make(1), make(-1)]
 
 
 @deco
 def tree_shelf():
     def make(side):
-        cx = 20.5
-        tiers = [P((cx - hw, z0), (cx + hw, z0), (cx, z0 + 8.4)) for hw, z0 in ((6.4, 30.2), (5.2, 34.6), (4.0, 39.0))]
-        pot = P((cx - 2.9, 25.2), (cx + 2.9, 25.2), (cx + 3.7, 30.6), (cx - 3.7, 30.6))
-        body = U(R(0, 22.6, 28, 25.4, 0.6), R(0, 22.6, 6, 25.4), ln(arc(14.5, 11.4, 12.5, 12.5, math.pi, math.pi / 2, 12), 2.6), pot, soft(U(*tiers), 0.5),
-                 C(cx, 47.6, 1.5), C(27, 25.6, 1.5))
-        ink = [R(cx - 3.3, 27.4, cx + 3.3, 28.5), C(cx, 47.6, 0.8), ln([(1.4, 24.0), (12.5, 24.0)], 0.5)]
-        for hw, z0 in ((6.4, 30.2), (5.2, 34.6), (4.0, 39.0)):
-            ink += [ln(quad((cx - hw * 0.62, z0 + 2.6), (cx, z0 + 0.6), (cx + hw * 0.62, z0 + 2.6)), 0.55), C(cx, z0 + 3.9, 0.7)]
-        return wall("little tree on a shelf", body, ink, side=side)
+        cx = 21.0
+        over = lambda g: affinity.translate(g, cx, 0)
+        tiers = ((6.6, 30.6, 38.8), (5.2, 35.6, 43.2), (3.8, 40.4, 47.4))
+        boughs, hems = fir(tiers, (3, 2, 2))
+        pot = P((cx - 2.9, 25.2), (cx + 2.9, 25.2), (cx + 3.8, 30.8), (cx - 3.8, 30.8))
+        shelf = U(R(0, 22.6, 28.4, 25.4, 0.6), R(0, 22.6, 6, 25.4), ln(arc(14.5, 11.4, 12.5, 12.5, math.pi, math.pi / 2, 12), 2.6), C(27.6, 25.4, 1.5), C(14.4, 25.3, 1.4))
+        tree = over(soft(U(C(0, 45.6, 1.6), *boughs), 0.55))
+        ink = [over(g) for g in hems] + [R(cx - 3.4, 27.5, cx + 3.4, 28.7), star(cx, 49.0, 1.75, 0.8), ln([(1.4, 24.0), (12.5, 24.0)], 0.5)]
+        ink += [C(cx + dx, z, 0.6) for dx, z in ((-2.2, 33.6), (2.4, 34.6), (0.3, 38.4), (-1.3, 42.2))]
+        return wall("little tree on a shelf", U(shelf, pot, tree, C(cx, 49.0, 2.4)), ink, side=side)
     return [make(1), make(-1)]
 
 
@@ -1584,12 +1949,11 @@ def house_sheet(brackets):
                     spare.remove(p)
                     return cell(p)
 
-        top = across(cell(side), cell(side), a("little tree on a shelf"), a("little tree on a shelf"), a("robin on a branch"))
+        top = across(cell(side), cell(side), a("little tree on a shelf"), a("little tree on a shelf"), down(a("lantern arm"), a("lantern arm")))
         middle = across(cell(front, nest(b, front, gap)), cell(back, nest(b, back, gap)),
-                        down(across(cell(r), down(a("robin on a branch"), a("CANDY shop sign"))),
-                             across(a("stockings"), a("stockings"), a("COCOA shop sign"))))
-        bottom = across(cell(plate), down(cell(rail), cell(r)),
-                        down(a("lantern arm"), a("lantern arm"), a("birdhouse"), a("birdhouse")))
+                        across(down(cell(r), across(a("stockings"), a("stockings"))),
+                               down(a("cardinal on a holly branch"), a("cardinal on a holly branch"), a("TOYS shop sign"))))
+        bottom = across(cell(plate), down(cell(rail), across(cell(r), down(a("jingle bells"), a("jingle bells"), a("CANDY shop sign")))))
         return down(top, middle, bottom), spare
 
     for gap in spacings():
@@ -1623,10 +1987,10 @@ def one_board(brackets, small):
                     return cell(p)
 
         cols = [[cell(plate), across(cell(r), cell(r)), across(cell(side), cell(side)),
-                 across(cell(rail), a("lantern arm"), a("birdhouse")),
-                 across(a("robin on a branch"), a("robin on a branch"), a("CANDY shop sign"), a("COCOA shop sign"))],
+                 across(cell(rail), a("lantern arm"), a("lantern arm")),
+                 across(a("stockings"), a("stockings"), a("TOYS shop sign"), a("CANDY shop sign"))],
                 [cell(front, nest(b, front, gap)), cell(back, nest(b, back, gap)),
-                 across(a("little tree on a shelf"), a("little tree on a shelf")), across(a("stockings"), a("stockings"))]]
+                 across(a("cardinal on a holly branch"), a("cardinal on a holly branch")), across(a("jingle bells"), a("jingle bells"))]]
         for col in cols:                                               # a column too tall for the board gives its last rows to the small parts
             while len(col) > 1 and measure(down(*col), gap)[1] > tall + 1e-9:
                 spare += parts_of(col.pop())
@@ -1738,8 +2102,8 @@ def slot_map(path):
     b += f'<text x="{X(PLATE_W / 2):.1f}" y="{Y(-7):.1f}" {FONT} font-size="4.2" text-anchor="middle" fill="#6b5a48">front (door side)</text>'
     b += f'<text x="{X(PLATE_W / 2):.1f}" y="{Y(PLATE_D + 3.5):.1f}" {FONT} font-size="4.2" text-anchor="middle" fill="#6b5a48">back</text>'
     lx, ly = X(PLATE_W) + 12, oy + 22
-    for colour, head, sub in ((yard_c, f"{N_YARD} yard slots", "trees, figures, fences, the arch and porch"), (ridge_c, "3 ridge notches", "chimney, star, bell tower, owl, banner ..."),
-                              (hang_c, "2 rail ends", "wreath, bell, mitten, NOEL sign ..."), (wall_c, "4 wall slits", "lantern, stockings, robin, birdhouse ...")):
+    for colour, head, sub in ((yard_c, f"{N_YARD} yard slots", "trees, figures, fences, the arch and porch"), (ridge_c, "3 ridge notches", "chimney, star, bell cote, Rudolph, banner ..."),
+                              (hang_c, "2 rail ends", "wreath, bell, bauble, NOEL sign ..."), (wall_c, "4 wall slits", "lantern, stockings, cardinal, jingle bells ...")):
         b += f'<rect x="{lx:.1f}" y="{ly - 4.6:.1f}" width="9" height="5.4" rx="1" fill="{colour}"/>'
         b += f'<text x="{lx + 12:.1f}" y="{ly:.1f}" {FONT} font-size="4.6" font-weight="bold" fill="#3b2a1a">{head}</text>'
         b += f'<text x="{lx + 12:.1f}" y="{ly + 5.4:.1f}" {FONT} font-size="3.4" fill="#6b5a48">{sub}</text>'
@@ -1796,16 +2160,16 @@ def assembled(path, designs, dressed=True):
 
     behind, left, right, ahead, riders = [], [], [], [], []
     if dressed:
-        behind = [stand("pine", slot("back row", 3)), stand("pine", slot("back row", 2)), stand("little pine", slot("back row", 0)), hanger("star", False)]
-        left = [bracket("stockings (left wall)", 0), bracket("robin on a branch (left wall)", 1), stand("little pine", slot("left side", 1))]
-        right = [bracket("lantern arm (right wall)", 0), bracket("CANDY shop sign (right wall)", 1), stand("reindeer", slot("right side", 0)),
-                 stand("holly bush", slot("right side", 2))]
-        ahead = [stand("candy-cane arch", pair("by the door", 0)), stand("tall pine", slot("front row B", 0)), stand("snowman", slot("front row B", 2)),
-                 stand("gingerbread man", slot("front row B", 3)), stand("North Pole sign", slot("front row B", 5))]
+        behind = [stand("North Pole sign", slot("back row", 3)), stand("Christmas tree", slot("back row", 2)), stand("little fir", slot("back row", 0)),
+                  hanger("folded star", False)]
+        left = [bracket("stockings (left wall)", 0), bracket("cardinal on a holly branch (left wall)", 1), stand("tall Christmas tree", slot("left side", 1))]
+        right = [bracket("lantern arm (right wall)", 0), bracket("TOYS shop sign (right wall)", 1)]
+        ahead = [stand("candy-cane arch", pair("by the door", 0)), stand("reindeer", slot("front row B", 0)), stand("snowman", slot("front row B", 2)),
+                 stand("Santa", slot("front row B", 3)), stand("nutcracker", slot("front row B", 5))]
         ahead += [stand("picket fence", pair("front row A", i)) for i in (0, 2, 4, 6)]
         y_hung, wreath_ = hanger("wreath", True)
         ahead.append((y_hung, wreath_ + g(clipped(rail, box(-1, -9, HOIST_IN, 30)), m_rail)))        # the tip of the rail shows in front of its tab
-        riders = [("chimney", 2), ("two doves", 0)]
+        riders = [("boots in the chimney", 2), ("two turtle doves", 0)]
 
     # the base plate
     out.append(g(Part("", Polygon(plate.cut.exterior)), (1, OBX, 0, OBZ, 0, -T), SHADE))

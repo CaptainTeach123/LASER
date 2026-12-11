@@ -295,8 +295,9 @@ The `_wide` versions (8-up 504.4 x 276.2 mm, 4-up, 1-up) have a 30 mm outer bord
 ## Modular gingerbread village
 
 Concept render and kit description in `gingerbread/`; cut files for the core cottage in `gingerbread/cut/`, and
-for a smaller cottage with 26 yard slots and 60 plug-in decorations in `gingerbread/mini/`. Each kit also comes
-as one file that cuts all of it in a single job: `gingerbread/cut/cottage_whole_kit_one_board.svg` and
+for a smaller cottage with 26 yard slots and 60 plug-in Christmas decorations in `gingerbread/mini/`, on two
+300 x 300 mm sheets (`mini_sheet_1_house_and_wall_brackets.svg` and `mini_sheet_2_decorations.svg`). Each kit
+also comes as one file that cuts all of it in a single job: `gingerbread/cut/cottage_whole_kit_one_board.svg` and
 `gingerbread/mini/mini_whole_kit_one_board.svg`. `gingerbread/README.md` has the details.
 
 ## Regenerating the files

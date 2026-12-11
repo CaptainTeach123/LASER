@@ -126,7 +126,7 @@ round at any time. It keeps the 40 mm hole in the base plate for a battery tea l
 | --- | --- |
 | House | 80 x 64 mm on the ground, 82 mm to the ridge, 92 mm to the top of the ridge rail |
 | Base plate | 156 x 108 mm |
-| Material | 3 mm plywood: one board of 505 x 295 mm or more (600 x 300 mm is a usual size), or two 300 x 300 mm sheets |
+| Material | 3 mm plywood: two 300 x 300 mm sheets, or one board of 526 x 295 mm or more (600 x 300 mm is a usual size) |
 | Parts | 10 house parts, and 73 decoration pieces in 60 designs |
 
 `mini/mini_bare.png` shows the house with nothing plugged in. The pictures are drawings made from the cut
@@ -147,40 +147,46 @@ geometry, not photos.
 
 ![Every decoration](mini/mini_decorations.png)
 
-- **Yard, 34 designs:** tall pine, pine, little pine, swirl lollipop, star pick, heart pick, snowman, gingerbread
-  man, gingerbread girl, candy cane, lamp post, mailbox, North Pole sign, gift stack, reindeer, sleigh, picket
-  fence, candy-cane arch, porch, holly bush, topiary, penguin, cat, toadstool, toadstool patch, nutcracker, Santa,
-  angel, cupcake, toy train, igloo, candle, teddy bear, Santa stop sign. The kit has two each of the pine, little
-  pine and holly bush, a left and a right candy cane, and four fences: 41 pieces.
-- **Roof ridge, 10:** chimney, boots in the chimney, star finial, weathervane, bell tower, two doves, big bow,
-  moon and star, HO HO HO banner, owl.
-- **Rail ends, 10:** wreath, star, snowflake, heart, bell, peppermint, bauble, NOEL sign, mitten, crossed candy
-  canes.
-- **Side walls, 6 designs:** lantern arm, stockings, robin on a branch, shop sign (CANDY for the right wall, COCOA
-  for the left), birdhouse, little tree on a shelf. Each is cut once for the left wall and once for the right, so
-  the engraving faces the front on either side: 12 pieces.
+All 60 designs are Christmas ones, drawn in one style as iced gingerbread biscuits: rounded outlines, piped
+icing lines, snow lying on the ledges, and solid engraving where cloth would be coloured.
+
+- **Yard, 34 designs:** tall Christmas tree, Christmas tree, little fir, snowman, gingerbread man, gingerbread
+  girl, candy cane, lamp post with a wreath, letters to Santa (a mailbox), North Pole sign, stack of presents,
+  reindeer, sleigh, picket fence, candy-cane arch, porch, holly bush, nutcracker, Santa, Mrs Claus, elf, angel,
+  toy train, Advent candle, Santa stop sign, peppermint lollipop, Christmas star, poinsettia, penguin in a Santa
+  hat, rocking horse, snow globe, Santa's sack, cocoa and a candy cane, fireplace with stockings. The kit has two
+  each of the Christmas tree, little fir and holly bush, a left and a right candy cane, and four fences: 41
+  pieces.
+- **Roof ridge, 10:** chimney, boots in the chimney, star, string of lights, bell cote, two turtle doves, big
+  bow, Santa's sleigh across the moon, HO HO HO banner, Rudolph.
+- **Rail ends, 10:** wreath, folded star, snowflake, holly sprig, bell, peppermint, bauble, NOEL sign, Santa's
+  face, crossed candy canes.
+- **Side walls, 6 designs:** lantern arm with holly, stockings, cardinal on a holly branch, shop sign (TOYS for
+  the right wall, CANDY for the left), jingle bells, little tree on a shelf. Each is cut once for the left wall
+  and once for the right, so the engraving faces the front on either side: 12 pieces.
 
 ### Mini cottage cut files
 
 Same format as the core cottage: a red line to cut and a black shape to engrave. The kit is laid out two ways
 with the same 83 parts in each, so cut one or the other. Regenerate with `python3 tools/make_gingerbread_mini.py`.
 
-- **The whole kit in one job:** `mini/mini_whole_kit_one_board.svg` is the house, the wall brackets and every
-  decoration in a single file, packed 3 mm apart. It fits the 615 x 320 mm work area of the xTool X1 and needs a
-  board of 505 x 295 mm or more; a 600 x 300 mm board has almost 100 mm left over at one end.
-  `mini/mini_whole_kit_preview.png` shows it.
-- **Two 300 x 300 mm sheets:** one file per sheet, both shown in `mini/mini_sheets_preview.png`. The parts stand
-  in even rows that fill each sheet, with 6 mm of bare wood at every edge and at least 6 mm between any two parts.
+- **Two 300 x 300 mm sheets:** one file per sheet, both shown in `mini/mini_sheets_preview.png`: the house and
+  the wall brackets on the first, every other decoration on the second. The parts stand in even rows that fill
+  each sheet, with 6 mm of bare wood at every edge. Any two parts are at least 6 mm apart on the first sheet and
+  at least 5.2 mm apart on the second.
+- **The whole kit in one job:** `mini/mini_whole_kit_one_board.svg` is the same 83 parts in a single file,
+  packed 3 mm apart. It fits the 615 x 320 mm work area of the xTool X1 and needs a board of 526 x 295 mm or
+  more; a 600 x 300 mm board has about 75 mm left over at one end. `mini/mini_whole_kit_preview.png` shows it.
 
 In both layouts each bargeboard sits over the peak of a gable, the shape it was drawn to fit.
 
 | File | Parts | Size after import |
 | --- | --- | --- |
-| `mini/mini_whole_kit_one_board.svg` | The whole kit, all 83 parts | 496.6 x 288 mm |
 | `mini/mini_sheet_1_house_and_wall_brackets.svg` | Two gables, two side walls, two roof panels, ridge rail, base plate, two icicle bargeboards, and the 12 wall brackets | 288 x 288 mm |
 | `mini/mini_sheet_2_decorations.svg` | The 61 yard, roof and hanging decorations | 288 x 288 mm |
+| `mini/mini_whole_kit_one_board.svg` | The whole kit, all 83 parts | 517.9 x 288 mm |
 | `mini/mini_fit_test.svg` | A test strip and a test piece (below) | 47 x 37.7 mm |
-| `mini/singles/` | Every decoration again in a file of its own, 67 files | 15 to 42 mm wide, 17 to 61 mm tall |
+| `mini/singles/` | Every decoration again in a file of its own, 67 files | 15 to 41 mm wide, 18 to 61 mm tall |
 
 In xTool Studio the steps are the same as for the core cottage: import a file, do not resize it, change the red
 lines from Score to Cut, and engrave before cutting.
@@ -188,7 +194,7 @@ lines from Score to Cut, and engrave before cutting.
 - A layout file is two objects, so one decoration cannot be picked out of it. To cut spares or only a few
   favourites, import their files from `mini/singles/` and place them on the plywood by hand. Wall brackets are
   named `..._left` and `..._right`.
-- The decorations are small (the smallest is 19 x 21 mm). On a bed with wide gaps they can drop through once they
+- The decorations are small (the smallest is 23 x 18 mm). On a bed with wide gaps they can drop through once they
   are cut free; a board under the sheet keeps them together.
 
 ### Before cutting the mini cottage
@@ -231,7 +237,7 @@ small piece with a heart on it.
 - The candy-cane arch and the porch have two tabs 28 mm apart and stand in the two slots by the door.
 - The rail takes three roof ornaments at once and one hanging ornament at each end.
 - Each side wall takes two brackets. Hook a bracket on whichever wall lets its engraving face the front.
-- With the tallest roof ornament (the bell tower) the whole thing stands 124 mm high.
+- With the tallest roof ornament (the bell cote) the whole thing stands 125 mm above the base plate.
 
 ### Adding a decoration
 
@@ -243,9 +249,9 @@ drawings above, as SVG, into `DIR`.
 
 A new decoration joins the rows on the decorations sheet. The sheets are laid out afresh on every run: `APART`
 in the script is the spacing asked for (6 mm), a sheet without room for that closes up as little as it must,
-and the script prints the spacing each sheet ended up with. When one sheet cannot hold the decorations even
-2.5 mm apart, they run on to a second.
+and the script prints the spacing each sheet ended up with (5.2 mm for the 61 pieces on the decorations sheet
+now). When one sheet cannot hold the decorations even 2.5 mm apart, they run on to a second.
 
 The one-board file is laid out afresh as well: `SNUG` is the spacing between its parts (3 mm) and `BOARD` the
-board it has to fit (600 x 300 mm). That board has room for some 20 more decorations. Once the kit has outgrown
+board it has to fit (600 x 300 mm). That board has room for some 15 more decorations. Once the kit has outgrown
 it, the script says so and leaves that file out; the sheets still hold every part.
