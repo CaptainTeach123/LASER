@@ -15,6 +15,7 @@ design are in `previews/`.
 | [Garden City Main Street seal](#garden-city-main-street-seal-slate) | `coasters/garden_city_main_street/` | Slate |
 | [Garden City Fire Department badge](#garden-city-fire-department-badge-slate) | `coasters/garden_city_fd/` | Slate |
 | [Garden City Police badge](#garden-city-police-badge-slate) | `coasters/garden_city_pd/` | Slate |
+| [Fury v Joshua medallion](#fury-v-joshua-medallion-slate) | `coasters/fury_joshua/` | Slate |
 | [Coaster jig](#coaster-jig-4-x-4-in) | `jigs/` | Holding 4 x 4 in coasters on the bed |
 | [Modular gingerbread village](#modular-gingerbread-village) | `gingerbread/` | 3 mm plywood |
 
@@ -36,8 +37,9 @@ and lines come in as Score, so a red outline arrives as Score and has to be chan
 1. Download the files to the computer that runs xTool Studio (on GitHub: Code > Download ZIP, then unzip).
 2. Open xTool Studio, connect the X1 and start a new project.
 3. Import the `.svg` (the Image / import button on the left toolbar, or drag the file onto the canvas).
-4. Check the size: the coasters read 100 x 100 mm (95 x 95 mm for the airport and the two badges). If it
-   differs, lock the aspect ratio and type the size in.
+4. Check the size. A coaster with its red outline reads 100 x 100 mm. A slate file has no outline, so it
+   reads the size of its artwork, which is smaller than the sheet it is drawn on; the table under
+   [Slate](#slate) lists each one. If the size differs, lock the aspect ratio and type it in.
 5. Leave the black shapes on Engrave. Select the red outline and change it from Score to Cut.
 6. Choose the material so Studio fills in power and speed, place the design on the camera view, then Process.
    Engrave first, cut last.
@@ -75,6 +77,20 @@ differently, so test on the back of a blank first.
 Because slate goes fully pale so easily, a second, dimmer tone is hard to get by lowering the power: it would
 need well under 10%, which has not been tested. The slate designs here are drawn to read in a single tone, and
 the two-tone files are extras.
+
+What each slate file in `coasters/` should read after import (the artwork alone, in mm):
+
+| File | Width x height |
+| --- | --- |
+| `lopers/round_slate.svg`, `lopers/square_slate.svg` | 55.7 x 61.1, 71.1 x 78.0 |
+| `baylor/round_slate.svg`, `baylor/square_slate.svg` | 49.5 x 69.5, 62.9 x 74.3 |
+| `baylor/round_waco_map_slate.svg`, `baylor/square_waco_map_slate.svg` | 85.9 x 81.1, 86.0 x 85.2 |
+| `garden_city/gck_airport_tones.svg` | 93.9 x 88.2 |
+| `garden_city_map/garden_city_map_slate.svg`, `garden_city_main_street/gc_main_street_slate.svg` | 86.0 x 86.0 |
+| `garden_city_map/garden_city_map_full_slate.svg` | 96.0 x 96.0 |
+| `garden_city_fd/gcfd_slate.svg` | 83.4 x 66.9 |
+| `garden_city_pd/gcpd_slate.svg` | 79.4 x 79.5 |
+| `fury_joshua/fury_joshua_slate.svg` | 87.9 x 87.9 |
 
 ### xTool X1 (55 W CO2) notes
 
@@ -246,6 +262,30 @@ redrawn clean, with the motto re-set so HONOR sits on the centre line.
 - `gcpd_slate.svg` - one engrave layer, 95 mm square. The file to burn.
 - `gcpd_LASER.png` - the same design as a bitmap (black = engrave).
 
+## Fury v Joshua medallion (slate)
+
+`coasters/fury_joshua/fury_joshua_slate.svg` - an 87.9 mm round medallion on a 100 mm sheet, engrave only, one
+black layer: TYSON FURY on an arc over the two boxers face to face, VS between them, ANTHONY JOSHUA on a ribbon,
+and a boxing ring between laurels below.
+
+The artwork is `assets/fury_joshua_revised_slate.svg`, a one-tone tracing that came ready for slate.
+`tools/make_fury_joshua.py` changes nothing in the drawing: it rewrites the outline in millimetres at the size it
+was drawn and centres it on the sheet. On a 4 in coaster the medallion leaves about 7 mm of bare slate all round.
+
+It has not been burned yet. `previews/fury_joshua_burn_estimate.png` puts the drawing next to a simulation of
+the burn (0.175 mm spot, 120 lines per cm), which suggests:
+
+- The lettering, the ribbon, the border rings, the laurels, the stars and the boxing ring are bold and stay crisp.
+- Both figures stay recognisable: outlines, gloves, beards, ears, eyes and brows.
+- The fine dotted and hatched shading is 0.1 to 0.2 mm across, at or below the size of the spot, so most of it
+  drops out. Skin comes out flatter and more poster-like, and the rays partly merge near the centre.
+
+Two cleaned-up versions were tried (tiny dots removed, thin lines thickened). Neither kept more of the faces
+than the drawing as it is, so the file is left as drawn. Burn it at the usual slate settings.
+
+The medallion names and shows two real boxers: fine for a personal gift, but selling items with it needs their
+permission.
+
 ## Coaster jig (4 x 4 in)
 
 `jigs/coaster_4x4_jig_10up.svg` (582.5 x 240.2 mm, 10 pockets), `_4up.svg` and `_1up.svg`, made by `tools/make_jig.py [coaster_mm] [clearance_mm]`.
@@ -275,6 +315,7 @@ rebuilt. Run them from the repository root.
 | `make_garden_city_map.py` | `coasters/garden_city_map/` |
 | `make_garden_city_main_street.py` | `coasters/garden_city_main_street/` |
 | `make_gcfd.py`, `make_gcpd.py` | The two badges |
+| `make_fury_joshua.py` | `coasters/fury_joshua/` |
 | `make_jig.py [coaster_mm] [clearance_mm] [wide_border_mm]` | `jigs/` |
 | `gingerbread_concept.py`, `make_gingerbread_cottage.py`, `make_gingerbread_mini.py` | `gingerbread/` |
 | `render_preview.js` | The wood-look pictures in `previews/` (run with `node`) |
