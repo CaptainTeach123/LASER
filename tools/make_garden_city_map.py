@@ -23,9 +23,11 @@ R_MAP = 31.0 * K
 SERIF = "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf"
 ITALIC = "/usr/share/fonts/truetype/liberation/LiberationSerif-Italic.ttf"
 
-# line widths in mm at this scale (about 1 mm = 155 m); nothing thinner than the laser can hold cleanly
-# slate holds a light line down to about 0.3 mm and a dark gap down to about 0.26 mm, so nothing is finer than that
-MIN_LINE, MIN_GAP = 0.30, 0.26
+# line widths in mm at this scale (about 1 mm = 140 m)
+# a dark gap under about 0.26 mm does not survive on slate, so gaps between roads that fine are closed up.
+# The fine street grid of the seal is drawn at 0.2 mm on purpose, close to the 0.175 mm spot, so that it reads
+# as a lighter texture under the bold main roads.
+MIN_GAP = 0.26
 MIN_BLOCK = 0.12                      # blocks smaller than this (mm2, street centre to centre) are opened up
 EDGE_STUB = 0.8                       # scraps shorter than this (mm) that only poke in from the map edge are cut
 MAIN_WELD = 0.30                      # notches and slivers in the main roads narrower than twice this (mm) are filled

@@ -9,8 +9,12 @@ of the ridge rail) and keeps the 40 mm tea-light hole. What is new is that decor
   rail ends     the rail pokes out past the roof at each end. Hanging ornaments have a hole that slips on.
   wall slits    4 slits in the side walls. Brackets hook in and hang by their own weight.
 
-Writes gingerbread/mini/mini_sheet_*.svg. Each file holds the same two objects as the cottage files:
-red line = cut, black fill = engrave.
+Writes into gingerbread/mini/:
+  mini_sheet_1_*.svg, mini_sheet_2_*.svg   the kit on two 300 x 300 mm sheets
+  mini_whole_kit_one_board.svg             the same parts packed close on one 600 x 300 mm board, for a single job
+  mini_fit_test.svg                        the three kinds of fit in the kit on a strip, with a test piece, to cut from scrap first
+  singles/                                 every decoration as a file of its own
+Each file holds the same two objects as the cottage files: red line = cut, black fill = engrave.
 
 T and KERF are shared with make_gingerbread_cottage.py: change them there and both kits follow.
 Everything is drawn in millimetres, y up, and flipped when the SVG is written.

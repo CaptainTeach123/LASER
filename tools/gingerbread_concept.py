@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Concept render for a modular gingerbread-house kit (no cut files yet).
+"""Concept render for a modular gingerbread-house kit.
+
+This script only draws the picture (gingerbread/modular_concept.svg; the .png beside it is a render of that). The cut files come from
+make_gingerbread_cottage.py (core cottage) and make_gingerbread_mini.py (mini cottage and decorations).
 
 Every wall / roof / trim piece is drawn as flat 2D artwork in millimetres and then
 placed in 3D with an affine (orthographic) projection, so the render is built from

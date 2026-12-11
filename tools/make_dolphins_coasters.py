@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Miami Dolphins logo + stylised Miami skyline coasters.
 
-The logo's three colours become three separate engrave layers so each can be given
-its own power in xTool Studio (darker navy, mid orange, light aqua):
+The logo's three colours become three separate engrave layers, so that software which lists
+colours separately can give each its own power (darker navy, mid orange, light aqua). xTool Studio
+did not split fill colours on import; burnt as one tone the logo still reads.
   #005778 navy, #fc4c02 orange, #008e97 aqua  -> ENGRAVE (three tones)
   #000000 black                               -> ENGRAVE (skyline, text, border)
   #ff0000 red line                            -> CUT
@@ -147,8 +148,8 @@ def main(size=100.0):
 
     # square
     inner = rrect(5, 5, size - 10, size - 10, 3.5)
-    sky = skyline(c, size - 16.5, 88, 21).intersection(inner)
-    layers = {n: place(cv, bbox, c, c - 15.5, 74)[0] for n, cv in traced.items()}
+    sky = skyline(c, size - 16.5, 88, 20).intersection(inner)
+    layers = {n: place(cv, bbox, c, c - 16.3, 74)[0] for n, cv in traced.items()}       # the sun's longest ray stays 2 mm clear of the tallest roof
     frame = rrect_d(3, 3, size - 6, size - 6, 5.5) + rrect_d(3.7, 3.7, size - 7.4, size - 7.4, 4.8)
     write(f"{out}/square_skyline.svg", size, layers, frame + poly_d(sky),
           text_path("MIAMI", c, size - 8.4, 4.0, 0.9)[0], f'<rect x="0" y="0" width="{size}" height="{size}" rx="8" ry="8"/>')

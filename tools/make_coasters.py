@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Generate laser-ready map coaster SVGs (xTool Creative Space / LightBurn).
+"""Generate laser-ready map coaster SVGs for xTool Studio.
 
-Layers are separated by colour:
+Each operation is a group of its own:
   black fill  (#000000) -> ENGRAVE  (roads, water, text, border)
   blue stroke (#0000ff) -> SCORE    (only in *_score.svg variants: road centrelines)
   red stroke  (#ff0000) -> CUT      (coaster outline)
+xTool Studio sorts an imported file by filled shape or line, not by colour: fills arrive as Engrave and lines
+as Score, so the red outline is switched from Score to Cut by hand.
 All geometry is real vector outlines in millimetres; text is converted to paths.
 """
 import gzip, json, math, os, sys
@@ -124,13 +126,27 @@ def rrect(x, y, w, h, r):
                      [(x + r, y + r), (x + w - r, y + r), (x + r, y + h - r), (x + w - r, y + h - r)]]))
 
 
+def trim_edge_slivers(geom, window, thin=0.3, hair=0.15, length=0.5):
+    """A road that runs just outside the map window leaves a sliver of itself along the window's edge. Where
+    such a sliver is under `hair` mm wide it is too thin to engrave as anything but a stray line, so it is taken
+    out. Wider slivers, and everything away from the edge, stay exactly as they were."""
+    r = thin / 2
+    left = geom.difference(geom.buffer(-r, join_style=2).buffer(r, join_style=2))     # every part under `thin` mm wide
+    def width(g):                                    # of the long thin rectangle with this area and perimeter
+        half = g.length / 2
+        return (half - math.sqrt(max(0.0, half * half - 4 * g.area))) / 2
+    gone = [g for g in getattr(left, "geoms", [left])
+            if not g.is_empty and g.length / 2 >= length and g.distance(window.boundary) < 0.02 and 0.02 < width(g) < hair]
+    return geom.difference(unary_union([g.buffer(0.02) for g in gone])) if gone else geom
+
+
 def write_svg(path, w, h, engrave_d, text_d, cut_svg, score_d=None):
     parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}mm" height="{h}mm" viewBox="0 0 {w} {h}">']
-    if engrave_d:
-        parts.append(f'<g id="engrave"><path fill="#000000" fill-rule="evenodd" stroke="none" d="{engrave_d}"/>'
-                     f'<path fill="#000000" stroke="none" d="{text_d}"/></g>')
-    else:
-        parts.append(f'<g id="engrave"><path fill="#000000" stroke="none" d="{text_d}"/></g>')
+    shapes = f'<path fill="#000000" fill-rule="evenodd" stroke="none" d="{engrave_d}"/>' if engrave_d else ""
+    if text_d:                                      # a coaster without lettering gets no empty path
+        shapes += f'<path fill="#000000" stroke="none" d="{text_d}"/>'
+    if shapes:
+        parts.append(f'<g id="engrave">{shapes}</g>')
     if score_d:
         parts.append(f'<g id="score"><path fill="none" stroke="#0000ff" stroke-width="0.1" d="{score_d}"/></g>')
     if cut_svg:
@@ -155,6 +171,7 @@ def round_coaster(md, outdir, city, state, coords, mm_per_m=1 / 92.0, size=100.0
     disc = Point(c, c).buffer(R - 4.2, resolution=64)
     window = disc.intersection(box(0, 0, size, ty - 0.9))
     engrave, lines = md.build(mm_per_m, c, c - 9.5, 1.0, window)
+    engrave = trim_edge_slivers(engrave, window)
     ring = Point(c, c).buffer(R - 2.6, resolution=96).difference(Point(c, c).buffer(R - 3.2, resolution=96))
     rule = box(0, ty - 0.2, size, ty + 0.2).intersection(disc)
     decor = ring.union(rule)
@@ -170,6 +187,7 @@ def square_coaster(md, outdir, city, state, coords, mm_per_m=1 / 92.0, size=100.
     inner = rrect(5, 5, size - 10, size - 10, 3.5)
     window = inner.intersection(box(0, 0, size, size - 5 - strip))
     engrave, lines = md.build(mm_per_m, size / 2, (size - strip) / 2, 1.0, window)
+    engrave = trim_edge_slivers(engrave, window)
     rule = box(5, size - 5 - strip + 0.9, size - 5, size - 5 - strip + 1.3)
     decor = frame.union(rule)
     base = size - 5 - strip
@@ -194,6 +212,7 @@ def set_of_four(md, outdir, city, state, mm_per_m=1 / 46.0, size=100.0):
             texts.append(text_path(city, px, size - 5 - 5.6, 3.6, 0.14)[0])
             texts.append(text_path(state, px, size - 5 - 2.2, 1.6, 0.3)[0])
         engrave, lines = md.build(mm_per_m, size - i * size, size - j * size, 1.3, window)
+        engrave = trim_edge_slivers(engrave, window)
         cut = f'<rect x="0" y="0" width="{size}" height="{size}" rx="8" ry="8"/>'
         emit(outdir, f"set4_{'%d' % (j * 2 + i + 1)}_{tag}", size, engrave.union(decor), texts, cut, lines, window, decor)
 
@@ -205,14 +224,15 @@ def sheet(outdir, name, files, cols, size=100.0, gap=4.0):
     w, h = cols * size + (cols - 1) * gap, rows * size + (rows - 1) * gap
     parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}mm" height="{h}mm" viewBox="0 0 {w} {h}">']
     for layer in ("engrave", "score", "cut"):       # group by operation so the cut runs last
-        parts.append(f'<g id="{layer}">')
+        placed = []
         for n, f in enumerate(files):
             body = open(f"{outdir}/{f}").read()
             m = re.search(rf'<g id="{layer}"([^>]*)>(.*?)</g>', body, re.S)
             if m:
                 x, y = (n % cols) * (size + gap), (n // cols) * (size + gap)
-                parts.append(f'<g transform="translate({x},{y})"{m.group(1)}>{m.group(2)}</g>')
-        parts.append("</g>")
+                placed.append(f'<g transform="translate({x},{y})"{m.group(1)}>{m.group(2)}</g>')
+        if placed:                                  # no empty group for a layer these files do not have
+            parts += [f'<g id="{layer}">'] + placed + ["</g>"]
     parts.append("</svg>")
     path = f"{outdir}/{name}"
     open(path, "w").write("\n".join(parts))

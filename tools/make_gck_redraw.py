@@ -1,7 +1,14 @@
 """Garden City airport coaster from the clean three-tone redraw (assets/gck_airport_redraw.png).
 
-Outputs a single-layer engrave vector (mid tone as fine hatching) and a 3-level bitmap.
+Outputs in coasters/garden_city/:
+  gck_airport_tones.svg, _light_only.svg, _mid_only.svg, gck_airport_tones_LASER.png, grey_test_strip_LASER.png
+      the solid-tone version with no hatching: the one to burn
+  gck_airport_redraw.svg, gck_airport_redraw_LASER.png
+      the earlier version: a single engrave layer with the mid tone as fine hatching, and a 3-level bitmap
 Slate engraves light, so engraved = the light parts of the picture.
+
+    python3 make_gck_redraw.py          everything
+    python3 make_gck_redraw.py tones    the solid-tone files only
 """
 import math
 import os

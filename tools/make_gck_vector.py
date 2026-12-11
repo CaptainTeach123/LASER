@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Vector (SVG) versions of the Garden City airport slate coaster.
 
-gck_airport_vector_tones.svg  four grey tones as separate colour layers; give each its own power
-                              (blue = weakest, green, orange, black = strongest)
+gck_airport_vector_tones.svg  four grey tones as separate colour layers, each meant for its own power
+                              (blue = weakest, green, orange, black = strongest); xTool Studio did not
+                              split them on import, so this file is kept for reference only
 gck_airport_vector.svg        single on/off layer (pen-and-ink look), black = engrave
 """
 import os
