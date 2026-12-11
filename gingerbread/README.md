@@ -61,11 +61,20 @@ has to tell a line from a filled shape. It never has to tell one line colour fro
 
 ## Core cottage cut files
 
-One SVG per 300 x 300 mm sheet of 3 mm plywood. `cut/cottage_sheets_preview.png` shows both. Regenerate with
-`python3 tools/make_gingerbread_cottage.py`.
+The cottage is laid out two ways in 3 mm plywood, with the same nine parts in each, so cut one or the other.
+Regenerate with `python3 tools/make_gingerbread_cottage.py`.
+
+- **The whole cottage in one job:** `cut/cottage_whole_kit_one_board.svg` is all nine parts in a single file,
+  packed 3 mm apart. It fits the 615 x 320 mm work area of the xTool X1 and needs a board of 397 x 295 mm or
+  more; a 600 x 300 mm board has about 200 mm left over at one end. `cut/cottage_whole_kit_preview.png` shows it.
+  The base plate is turned a quarter turn, and each bargeboard sits over the peak of a gable, the shape it was
+  drawn to fit. (If `T` is set above 3.0 mm for thicker plywood, the script leaves the plate unturned and the
+  design comes out 402 mm long.)
+- **Two 300 x 300 mm sheets:** one file per sheet, both shown in `cut/cottage_sheets_preview.png`.
 
 | File | Parts | Size after import |
 | --- | --- | --- |
+| `cut/cottage_whole_kit_one_board.svg` | The whole cottage, all 9 parts | 389 x 288 mm |
 | `cut/cottage_sheet_1_walls.svg` | Front gable (door, two arched windows), back gable (round window), two side walls (two square windows each) | 250 x 195 mm |
 | `cut/cottage_sheet_2_roof_base.svg` | Two roof panels, base plate, two icicle bargeboards | 284 x 279 mm |
 
@@ -73,14 +82,15 @@ The finished cottage is 120 x 95 mm on the ground and 120 mm to the ridge, on a 
 
 ### In xTool Studio
 
-1. Import one sheet file. Do not resize it; check it against the size in the table.
+1. Import the one-board file, or one sheet file at a time. Do not resize it; check it against the size in the
+   table.
 2. Studio brings the black shapes in as Engrave and the red lines in as Score. Change the red lines from Score to
    Cut. That is the only change to make.
 3. Set power and speed for 3 mm plywood. The engraving has to run before the cut.
 
 ### Scored texture (optional)
 
-`cut/scored/` holds the same two sheets with the brick, shingle, plank and cobble lines as blue score lines
+`cut/scored/` holds the two sheets again with the brick, shingle, plank and cobble lines as blue score lines
 instead of engraved strips. Scoring is quicker and the lines are finer, but it only works if Studio lists the red
 and the blue lines separately: red goes to Cut, blue stays Score. If Studio shows them as one, use the main files.
 

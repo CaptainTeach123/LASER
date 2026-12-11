@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Cut files for the core gingerbread cottage (3 mm plywood, press-fit).
 
-Two 300 x 300 mm sheets, one SVG each:
-  sheet 1  front gable, back gable, two side walls
-  sheet 2  two roof panels, base plate, two icicle bargeboards
+The same nine parts are laid out two ways, so cut one or the other:
+  cottage_whole_kit_one_board.svg   the whole cottage packed close on one 600 x 300 mm board, for a single job
+  cottage_sheet_1_walls.svg         300 x 300 mm sheet: front gable, back gable, two side walls
+  cottage_sheet_2_roof_base.svg     300 x 300 mm sheet: two roof panels, base plate, two icicle bargeboards
 
 Each file holds two objects and nothing else, so xTool Studio has only two things to tell apart:
   red line     cut      (outlines, window panes, slots)
@@ -12,7 +13,7 @@ Each file holds two objects and nothing else, so xTool Studio has only two thing
 Studio brings a filled shape in as Engrave and a line in as Score, so the one change to make after
 importing is Score -> Cut. It never has to tell one line colour from another.
 
-The same sheets are also written to cut/scored/ with the texture left as blue score lines, which
+The two sheets are also written to cut/scored/ with the texture left as blue score lines, which
 run faster and burn finer. Those only work if Studio lists the red and the blue lines separately.
 
 fit_test.svg is a tab and a slot with the real joint sizes, to cut from a scrap first.
@@ -44,6 +45,8 @@ SIDE_FEET = ((20, 35), (60, 75))
 RAKE_TABS = ((18, 33), (52, 67))     # tabs into the roof, measured down each sloping edge from the ridge
 PLATE_W, PLATE_D, PLATE_X, PLATE_Y = W + 36, D + 48, 18.0, 30.0   # base plate and where the house sits on it
 SHEET = 300.0
+BOARD = (600.0, 300.0)               # the one board that takes the whole cottage in a single job: it fits a 615 x 320 mm bed
+MARGIN, SNUG = 6.0, 3.0              # bare wood kept all round that board, and between two parts on it
 LINE = 0.4         # width of an engraved texture line (brick, shingles, planks, cobbles)
 GAP = 0.8          # bare wood kept between a texture line and the solid engraving beside it
 COURSE, BRICK = 4.6, 13.0            # brick course height and brick length
@@ -383,26 +386,78 @@ def write_svg(file, width, height, layers):
                           + body + "</svg>\n")
 
 
-def write_sheet(name, placed):
+def write_sheet(name, placed, wide=SHEET, tall=SHEET, margin=3.0, apart=2.5, scored=True):
+    """One file for a sheet `wide` x `tall`: every part at least `margin` in from its edges and `apart` from the next part."""
     for p in placed:
         x0, y0, x1, y1 = p.cut.bounds
-        assert x0 >= 3 and y0 >= 3 and x1 <= SHEET - 3 and y1 <= SHEET - 3, (p.name, p.cut.bounds)
-    for i, a in enumerate(placed):
-        for b in placed[i + 1:]:
-            assert a.cut.distance(b.cut) > 2.5, (a.name, b.name, a.cut.distance(b.cut))
+        assert min(x0, y0, wide - x1, tall - y1) >= margin - 1e-6, (p.name, p.cut.bounds)
+    near = min(a.cut.distance(b.cut) for i, a in enumerate(placed) for b in placed[i + 1:])
+    assert near >= apart - 1e-6, f"two parts are only {near:.2f} mm apart"
     wood = unary_union([p.cut for p in placed])
-    cut = "".join(outlines(p.cut, SHEET) for p in placed)
+    cut = "".join(outlines(p.cut, tall) for p in placed)
     solid = [g for p in placed for g in p.engrave]
     lines = [l for p in placed for l in p.lines]
     strips = [l.buffer(LINE / 2, cap_style=2, join_style=1, resolution=4) for l in lines]      # square ends, rounded bends
-    both, burnt = filled(solid + strips, SHEET)
+    both, burnt = filled(solid + strips, tall)
     assert burnt.difference(wood.buffer(-0.25)).area < 1e-6, "engraving runs off the wood"
-    write_svg(os.path.join(OUT, name), SHEET, SHEET, [("engrave", both), ("cut", cut)])
-    write_svg(os.path.join(OUT, "scored", name.replace(".svg", "_scored.svg")), SHEET, SHEET,
-              [("engrave", filled(solid, SHEET)[0]), ("score", "".join(trail(l.coords, SHEET, False) for l in lines)), ("cut", cut)])
+    write_svg(os.path.join(OUT, name), wide, tall, [("engrave", both), ("cut", cut)])
+    if scored:
+        write_svg(os.path.join(OUT, "scored", name.replace(".svg", "_scored.svg")), wide, tall,
+                  [("engrave", filled(solid, tall)[0]), ("score", "".join(trail(l.coords, tall, False) for l in lines)), ("cut", cut)])
     x0, y0, x1, y1 = wood.bounds
     print(f"{name}: {len(placed)} parts, {len(lines)} texture lines, engraved area {burnt.area:.0f} mm2, "
-          f"design measures {x1 - x0:.1f} x {y1 - y0:.1f} mm")
+          f"design measures {x1 - x0:.1f} x {y1 - y0:.1f} mm, parts {near:.1f} mm apart or more")
+
+
+def nest(top, base, gap):
+    """`top`, centred over `base` and lowered until the two are `gap` apart: a bargeboard fits over the peak of a gable."""
+    tx0, ty0, tx1, ty1 = top.cut.bounds
+    bx0, by0, bx1, by1 = base.cut.bounds
+    dx = (bx0 + bx1 - tx0 - tx1) / 2
+    clear = lambda dy: affinity.translate(top.cut, dx, dy).distance(base.cut) >= gap
+    hi = by1 + gap - ty0                                               # this high, the two bounding boxes are `gap` apart
+    while hi - 0.5 > by0 - ty0 and clear(hi - 0.5):
+        hi -= 0.5
+    lo = hi - 0.5
+    for _ in range(24):
+        mid = (lo + hi) / 2
+        lo, hi = (lo, mid) if clear(mid) else (mid, hi)
+    return top.moved(dx, hi)
+
+
+def one_board():
+    """The whole cottage packed close on one board, for a single job, in three columns as tall as the board allows:
+    the base plate over the two side walls, then each gable with a bargeboard over its peak (the shape the
+    bargeboard was drawn to fit) and a roof panel under it. The design stops short of the end of the board."""
+    tall = BOARD[1] - 2 * MARGIN
+    bounds = lambda parts: unary_union([p.cut for p in parts]).bounds
+    size = lambda parts: (bounds(parts)[2] - bounds(parts)[0], bounds(parts)[3] - bounds(parts)[1])
+
+    def column(x, groups):
+        """Groups of parts one above the other: the first against the top margin, the last against the bottom one, equal
+        spaces between them, and each centred on the column. Returns (the parts placed, the width of the column)."""
+        sizes = [size(g) for g in groups]
+        width = max(w for w, _ in sizes)
+        space = (tall - sum(h for _, h in sizes)) / (len(groups) - 1)
+        assert space >= SNUG - 1e-9, "a column is too tall for the board"
+        out, y = [], BOARD[1] - MARGIN
+        for g, (w, h) in zip(groups, sizes):
+            x0, y0 = bounds(g)[:2]
+            out += [p.moved(x + (width - w) / 2 - x0, y - h - y0) for p in g]
+            y -= h + space
+        return out, width
+
+    side, r, b, plate = side_wall(), roof(), bargeboard(), base_plate()
+    turned = plate.moved(0, 0, 90)                                     # a quarter turn makes the first column narrower,
+    if size([turned])[1] + 2 * (size([side])[1] + SNUG) <= tall + 1e-9:        # if the side walls still fit under the plate
+        plate = turned
+    placed, x = [], MARGIN
+    for groups in [[[plate], [side], [side]]] + [[[g, nest(b, g, SNUG)], [r]] for g in (gable(True), gable(False))]:
+        col, width = column(x, groups)
+        placed += col
+        x += width + SNUG
+    assert x - SNUG <= BOARD[0] - MARGIN + 1e-9, "the cottage has outgrown the board"
+    return placed
 
 
 def write_fit_test():
@@ -451,6 +506,7 @@ def main():
     r, b = roof(), bargeboard()
     write_sheet("cottage_sheet_2_roof_base.svg", [r.moved(8, 188), r.moved(131, 188), base_plate().moved(8, 8),
                                                   b.moved(172, 30), b.moved(172, 60)])
+    write_sheet("cottage_whole_kit_one_board.svg", one_board(), *BOARD, margin=MARGIN, apart=SNUG, scored=False)
     write_fit_test()
 
 

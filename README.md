@@ -79,7 +79,7 @@ the two-tone files are extras.
 ### xTool X1 (55 W CO2) notes
 
 - Work area is 615 x 320 mm, so every file here fits, including the six-coaster sheet, the ten-pocket jig and
-  the one-board gingerbread kit.
+  the one-board gingerbread kits.
 - The CO2 spot is 0.175 mm. The thinnest lines on the wooden map coasters are 0.25-0.32 mm (streams, the
   railway and the residential streets), so they will resolve; engrave at roughly 100-140 lines/cm so adjacent
   passes just overlap.
@@ -255,9 +255,9 @@ The `_wide` versions (8-up 504.4 x 276.2 mm, 4-up, 1-up) have a 30 mm outer bord
 ## Modular gingerbread village
 
 Concept render and kit description in `gingerbread/`; cut files for the core cottage in `gingerbread/cut/`, and
-for a smaller cottage with 26 yard slots and 60 plug-in decorations in `gingerbread/mini/`. The smaller kit also
-comes as one file that cuts all of it in a single job: `gingerbread/mini/mini_whole_kit_one_board.svg`.
-`gingerbread/README.md` has the details.
+for a smaller cottage with 26 yard slots and 60 plug-in decorations in `gingerbread/mini/`. Each kit also comes
+as one file that cuts all of it in a single job: `gingerbread/cut/cottage_whole_kit_one_board.svg` and
+`gingerbread/mini/mini_whole_kit_one_board.svg`. `gingerbread/README.md` has the details.
 
 ## Regenerating the files
 
